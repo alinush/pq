@@ -53,7 +53,6 @@ The run checks that every scheme verifies its own signature and rejects one over
 - **Timing:** each operation is timed on its own with `std::time::Instant`, on one thread. The report gives nearest-rank p50 and p95 in µs. Key generation is not timed.
 - **Message:** a fixed 39-byte message with an empty context string. FN-DSA uses `DOMAIN_NONE` with raw hashing (`HASH_ID_RAW`).
 - **Randomness:** ML-DSA (hedged) and SLH-DSA (hedged, FIPS 205 `opt_rand`) take their signing randomness as an argument, drawn from the OS before the timer starts. `fn-dsa` reads its seed from the RNG inside `sign`, so one `getrandom` call is included in its signing time.
-- **ML-DSA signing:** the number of rejection-sampling rounds varies, so the p95 is well above the p50.
 - **Max signatures/key:** ML-DSA and FN-DSA are stateless, with no hard limit. NIST's security model assumes up to 2^64 signatures per key. The SLH-DSA parameter sets are sized for 2^64 signatures per key.
 - **Not measured:** key generation, memory use, batching, and multi-core throughput.
 
