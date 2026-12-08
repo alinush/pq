@@ -34,25 +34,32 @@ struct Config {
 /// A measured row: every number in it comes from this run.
 struct Measured {
     scheme: &'static str,
-    backend: String,
+    /// Crate and version, e.g. `fn-dsa 0.4.0`.
+    implementation: String,
+    /// Footnote describing the code path taken on this CPU.
+    path_note: String,
     sign: Stats,
     verify: Stats,
     sig_bytes: usize,
     pk_bytes: usize,
     budget: &'static str,
+    budget_note: &'static str,
 }
 
+const STATELESS_NOTE: &str = "Stateless: there is no hard per-key limit. NIST's security model for these schemes assumes up to 2^64 signatures per key.";
+const FIPS205_NOTE: &str = "Stateless, but the FIPS 205 parameter sets are sized for at most 2^64 signatures per key; security degrades gradually beyond that.";
+
 struct Stats {
-    p50: f64,
-    p95: f64,
+    /// Arithmetic mean latency in µs.
+    mean: f64,
 }
 
 fn main() {
     let cfg = args();
     let measured = vec![
         bench_mldsa65(&cfg),
-        bench_fndsa("FN-DSA-512 (Falcon-512)", FN_DSA_LOGN_512, &cfg),
-        bench_fndsa("FN-DSA-1024 (Falcon-1024)", FN_DSA_LOGN_1024, &cfg),
+        bench_fndsa("Falcon-512", FN_DSA_LOGN_512, &cfg),
+        bench_fndsa("Falcon-1024", FN_DSA_LOGN_1024, &cfg),
         bench_slh_dsa_sha2_128s(&cfg),
     ];
     let report = report(&measured, &cfg);
@@ -130,14 +137,9 @@ fn measure<I, F: FnMut(I)>(
         op(x);
         v.push(t.elapsed().as_nanos());
     }
-    v.sort_unstable();
-    // Nearest-rank percentiles.
-    let at = |p: f64| {
-        v[((p / 100.0 * v.len() as f64).ceil() as usize).clamp(1, v.len()) - 1] as f64 / 1000.0
-    };
+    let mean_ns = v.iter().sum::<u128>() as f64 / v.len() as f64;
     Stats {
-        p50: at(50.0),
-        p95: at(95.0),
+        mean: mean_ns / 1000.0,
     }
 }
 
@@ -178,12 +180,16 @@ fn bench_mldsa65(cfg: &Config) -> Measured {
     );
     Measured {
         scheme: "ML-DSA-65",
-        backend: format!("libcrux-ml-dsa {LIBCRUX_ML_DSA_VERSION} ({path})"),
+        implementation: format!("libcrux-ml-dsa {LIBCRUX_ML_DSA_VERSION}"),
+        path_note: format!(
+            "libcrux-ml-dsa path on this CPU: {path}. The fastest compiled-in backend is chosen at run time."
+        ),
         sign: sign_stats,
         verify: verify_stats,
         sig_bytes: signature.as_ref().len(),
         pk_bytes: kp.verification_key.as_ref().len(),
-        budget: "stateless ²",
+        budget: "stateless",
+        budget_note: STATELESS_NOTE,
     }
 }
 
@@ -234,12 +240,14 @@ fn bench_fndsa(name: &'static str, logn: u32, cfg: &Config) -> Measured {
     );
     Measured {
         scheme: name,
-        backend: format!("fn-dsa {FN_DSA_VERSION} ({path})"),
+        implementation: format!("fn-dsa {FN_DSA_VERSION}"),
+        path_note: format!("FN-DSA is the NIST name for Falcon. fn-dsa path on this CPU: {path}."),
         sign: sign_stats,
         verify: verify_stats,
         sig_bytes: sig.len(),
         pk_bytes: pk.len(),
-        budget: "stateless ²",
+        budget: "stateless",
+        budget_note: STATELESS_NOTE,
     }
 }
 
@@ -292,12 +300,16 @@ fn bench_slh_dsa_sha2_128s(cfg: &Config) -> Measured {
     );
     Measured {
         scheme: "SLH-DSA-SHA2-128s",
-        backend: format!("slh-dsa {SLH_DSA_VERSION} ({path})"),
+        implementation: format!("slh-dsa {SLH_DSA_VERSION}"),
+        path_note: format!(
+            "slh-dsa (RustCrypto) path on this CPU: {path}, via the `sha2` crate's run-time detection."
+        ),
         sign: sign_stats,
         verify: verify_stats,
         sig_bytes: sig.to_bytes().len(),
         pk_bytes: vk.to_bytes().len(),
-        budget: "2^64 ³",
+        budget: "2^64",
+        budget_note: FIPS205_NOTE,
     }
 }
 
@@ -377,6 +389,14 @@ fn rustc_version() -> String {
         .unwrap_or_else(|| "unknown".into())
 }
 
+fn superscript(n: usize) -> String {
+    const DIGITS: [char; 10] = ['⁰', '¹', '²', '³', '⁴', '⁵', '⁶', '⁷', '⁸', '⁹'];
+    n.to_string()
+        .chars()
+        .map(|c| DIGITS[c.to_digit(10).unwrap() as usize])
+        .collect()
+}
+
 fn us(x: f64) -> String {
     if x >= 1000.0 {
         format!("{x:.0}")
@@ -399,18 +419,31 @@ fn report(rows: &[Measured], cfg: &Config) -> String {
         cfg.warmups,
     ));
 
-    out.push_str("### Results ¹\n\n");
-    out.push_str("| Scheme | Rust implementation (path used on this CPU) | Sign p50 (µs) | Sign p95 (µs) | Verify p50 (µs) | Verify p95 (µs) | Signature (B) | Public key (B) | Sig + PK (B) | Max signatures/key |\n");
-    out.push_str("|---|---|---:|---:|---:|---:|---:|---:|---:|---|\n");
+    // Footnotes are numbered in order of first use; identical notes share a number.
+    let mut notes: Vec<String> = Vec::new();
+    let mut mark = |text: &str| -> String {
+        let i = notes.iter().position(|n| n == text).unwrap_or_else(|| {
+            notes.push(text.to_string());
+            notes.len() - 1
+        });
+        superscript(i + 1)
+    };
+
+    let timing = mark(
+        "Timings are the average wall-clock latency of single calls on this machine; compare only runs with the same CPU, compiler and crate versions. \
+Signing randomness for ML-DSA and SLH-DSA (hedged) is drawn before the timer starts; fn-dsa draws its seed from the OS RNG inside `sign`, so one `getrandom` call is included in its signing time.",
+    );
+    out.push_str(&format!("### Results{timing}\n\n"));
+    out.push_str("| Scheme | Rust implementation | Sign avg (µs) | Verify avg (µs) | Signature (B) | Public key (B) | Sig + PK (B) | Max signatures/key |\n");
+    out.push_str("|---|---|---:|---:|---:|---:|---:|---|\n");
     for r in rows {
+        let (path, budget) = (mark(&r.path_note), mark(r.budget_note));
         out.push_str(&format!(
-            "| {} | {} | {} | {} | {} | {} | {} | {} | {} | {} |\n",
+            "| {} | {}{path} | {} | {} | {} | {} | {} | {}{budget} |\n",
             r.scheme,
-            r.backend,
-            us(r.sign.p50),
-            us(r.sign.p95),
-            us(r.verify.p50),
-            us(r.verify.p95),
+            r.implementation,
+            us(r.sign.mean),
+            us(r.verify.mean),
             r.sig_bytes,
             r.pk_bytes,
             r.sig_bytes + r.pk_bytes,
@@ -420,15 +453,18 @@ fn report(rows: &[Measured], cfg: &Config) -> String {
 
     // Size-only row: nothing here is measured. Timings stay blank until the exact
     // Rust implementation of the leaderboard candidate is added.
-    out.push_str("| Yukon shrincspl-us (leaderboard record, size only) | exact Rust implementation not yet added | — | — | — | — | 2812 | 48 ⁴ | 2860 ⁴ | 2^40 ⁴ |\n");
-
-    out.push_str(
-        "\nNotes:\n\n\
-- ¹ Timings are wall-clock latency of single calls on this machine; compare only runs with the same CPU, compiler and crate versions. \
-Signing randomness for ML-DSA and SLH-DSA (hedged) is drawn before the timer starts; fn-dsa draws its seed from the OS RNG inside `sign`, so one `getrandom` call is included in its signing time.\n\
-- ² Stateless: there is no hard per-key limit. NIST's security model for these schemes assumes up to 2^64 signatures per key.\n\
-- ³ Stateless, but the FIPS 205 parameter sets are sized for at most 2^64 signatures per key; security degrades gradually beyond that.\n\
-- ⁴ Provisional, not measured. The Yukon row is size-only: the 2,812-byte signature is the leaderboard record; the 48-byte public key and the 2^40 budget come from the SHRINCS draft parameters and are not confirmed for the exact leaderboard artifact. All other rows are measured in this run.\n",
+    let yukon = mark(
+        "Size-only row, not measured. The 2,812-byte signature is the Yukon shrincspl-us leaderboard record. \
+The 48-byte public key and the 2^40 budget are provisional SHRINCS draft parameters, not confirmed for the exact leaderboard artifact. \
+Timings stay blank until the exact Rust implementation is added. All other rows are measured in this run.",
     );
+    out.push_str(&format!(
+        "| Yukon shrincspl-us{yukon} | — | — | — | 2812 | 48{yukon} | 2860{yukon} | 2^40{yukon} |\n"
+    ));
+
+    out.push_str("\nNotes:\n\n");
+    for (i, n) in notes.iter().enumerate() {
+        out.push_str(&format!("{}. {n}\n", i + 1));
+    }
     out
 }

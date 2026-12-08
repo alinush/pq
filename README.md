@@ -14,7 +14,7 @@ No C or C-backed implementation is used.
 | FN-DSA-512 / 1024 (Falcon) | [`fn-dsa`](https://crates.io/crates/fn-dsa) `=0.4.0` (Pornin) | AVX2 chosen at run time; native FP | Native hardware FP; the crate has no NEON-specific code |
 | SLH-DSA-SHA2-128s (FIPS 205) | [`slh-dsa`](https://crates.io/crates/slh-dsa) `=0.2.0` ([RustCrypto/signatures](https://github.com/RustCrypto/signatures)) | SHA-NI through `sha2`, chosen at run time | ARMv8 SHA2 instructions through `sha2`, chosen at run time |
 
-Each report row names the path actually taken on the CPU that ran it.
+In the report, each implementation has a footnote that names the path actually taken on the CPU that ran it.
 
 Why these crates:
 
@@ -50,7 +50,7 @@ The run checks that every scheme verifies its own signature and rejects one over
 
 ## Methodology
 
-- **Timing:** each operation is timed on its own with `std::time::Instant`, on one thread. The report gives nearest-rank p50 and p95 in µs. Key generation is not timed.
+- **Timing:** each operation is timed on its own with `std::time::Instant`, on one thread. The report gives the average (mean) in µs. Key generation is not timed.
 - **Message:** a fixed 39-byte message with an empty context string. FN-DSA uses `DOMAIN_NONE` with raw hashing (`HASH_ID_RAW`).
 - **Randomness:** ML-DSA (hedged) and SLH-DSA (hedged, FIPS 205 `opt_rand`) take their signing randomness as an argument, drawn from the OS before the timer starts. `fn-dsa` reads its seed from the RNG inside `sign`, so one `getrandom` call is included in its signing time.
 - **Max signatures/key:** ML-DSA and FN-DSA are stateless, with no hard limit. NIST's security model assumes up to 2^64 signatures per key. The SLH-DSA parameter sets are sized for 2^64 signatures per key.
@@ -68,15 +68,20 @@ To add Yukon timings later, add the exact Rust implementation as a dev-dependenc
 
 Run in a Linux ARM64 VM on Apple silicon (`aarch64`, MIDR implementer 0x61), rustc 1.100.1, `cargo bench` with default options. Use it to check the scale of the numbers, not as a reference result. CI produces results for GitHub's x86-64 and ARM64 runners.
 
-| Scheme | Rust implementation (path used on this CPU) | Sign p50 (µs) | Sign p95 (µs) | Verify p50 (µs) | Verify p95 (µs) | Signature (B) | Public key (B) | Sig + PK (B) | Max signatures/key |
-|---|---|---:|---:|---:|---:|---:|---:|---:|---|
-| ML-DSA-65 | libcrux-ml-dsa 0.0.12 (NEON SHAKE x4 + portable arithmetic) | 170.7 | 486.2 | 60.9 | 66.5 | 3309 | 1952 | 5261 | stateless |
-| FN-DSA-512 (Falcon-512) | fn-dsa 0.4.0 (native FP, no NEON-specific code) | 140.5 | 152.3 | 15.5 | 15.7 | 666 | 897 | 1563 | stateless |
-| FN-DSA-1024 (Falcon-1024) | fn-dsa 0.4.0 (native FP, no NEON-specific code) | 273.3 | 288.3 | 30.7 | 32.4 | 1280 | 1793 | 3073 | stateless |
-| SLH-DSA-SHA2-128s | slh-dsa 0.2.0 (ARMv8 SHA2 instructions) | 100044 | 107486 | 101.1 | 106.3 | 7856 | 32 | 7888 | 2^64 |
-| Yukon shrincspl-us (leaderboard record, size only) | exact Rust implementation not yet added | — | — | — | — | 2812 | 48 * | 2860 * | 2^40 * |
+| Scheme | Rust implementation | Sign avg (µs) | Verify avg (µs) | Signature (B) | Public key (B) | Sig + PK (B) | Max signatures/key |
+|---|---|---:|---:|---:|---:|---:|---|
+| ML-DSA-65 | libcrux-ml-dsa 0.0.12¹ | 212.9 | 61.3 | 3309 | 1952 | 5261 | stateless² |
+| Falcon-512 | fn-dsa 0.4.0³ | 149.0 | 16.2 | 666 | 897 | 1563 | stateless² |
+| Falcon-1024 | fn-dsa 0.4.0³ | 276.3 | 31.0 | 1280 | 1793 | 3073 | stateless² |
+| SLH-DSA-SHA2-128s | slh-dsa 0.2.0⁴ | 101215 | 97.9 | 7856 | 32 | 7888 | 2^64⁵ |
+| Yukon shrincspl-us⁶ | — | — | — | 2812 | 48⁶ | 2860⁶ | 2^40⁶ |
 
-\* Provisional SHRINCS draft parameters, not measured and not confirmed for the leaderboard artifact.
+1. Path on this CPU: NEON SHAKE x4 + portable arithmetic (AVX2 on x86-64).
+2. Stateless: no hard per-key limit. NIST's security model assumes up to 2^64 signatures per key.
+3. FN-DSA is the NIST name for Falcon. Path on this CPU: native FP, no NEON-specific code (AVX2 on x86-64).
+4. Path on this CPU: ARMv8 SHA2 instructions (SHA-NI on x86-64).
+5. Stateless, but the FIPS 205 parameter sets are sized for at most 2^64 signatures per key.
+6. Size-only row, not measured. The 2,812-byte signature is the leaderboard record. The 48-byte public key and the 2^40 budget are provisional SHRINCS draft parameters, not confirmed for the leaderboard artifact.
 
 ## CI
 
