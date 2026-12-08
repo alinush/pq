@@ -1,0 +1,5 @@
+# Pinned so benchmark numbers are comparable across runs and CI.
+[toolchain]
+channel = "1.100.1"
+profile = "minimal"
+components = ["clippy", "rustfmt"]
