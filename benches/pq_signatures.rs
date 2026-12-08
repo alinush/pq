@@ -425,7 +425,6 @@ fn report(rows: &[Measured], cfg: &Config) -> String {
     out.push_str(
         "\nNotes:\n\n\
 - ¹ Timings are wall-clock latency of single calls on this machine; compare only runs with the same CPU, compiler and crate versions. \
-ML-DSA signing time varies with the number of rejection-sampling rounds, which is why its p95 is well above its p50. \
 Signing randomness for ML-DSA and SLH-DSA (hedged) is drawn before the timer starts; fn-dsa draws its seed from the OS RNG inside `sign`, so one `getrandom` call is included in its signing time.\n\
 - ² Stateless: there is no hard per-key limit. NIST's security model for these schemes assumes up to 2^64 signatures per key.\n\
 - ³ Stateless, but the FIPS 205 parameter sets are sized for at most 2^64 signatures per key; security degrades gradually beyond that.\n\
