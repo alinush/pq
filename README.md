@@ -2,7 +2,7 @@
 
 A Rust-only benchmark that writes one Markdown table. It covers ML-DSA-65, FN-DSA/Falcon-512, FN-DSA/Falcon-1024, and SLH-DSA-SHA2-128s. The table reports signing and verification latency, signature size, public-key size, combined size, and the maximum number of signatures per key.
 
-The Yukon `shrincspl-us` leaderboard record appears in a **separate, size-only table**. Its timings stay blank until the exact Rust implementation is added.
+The Yukon `shrincspl-us` leaderboard record is the last row of the table. It is a **size-only** row: its timings stay blank until the exact Rust implementation is added.
 
 No C or C-backed implementation is used.
 
@@ -58,12 +58,11 @@ The run checks that every scheme verifies its own signature and rejects one over
 
 ## Measured vs. estimated
 
-The report has two tables, so measurements and estimates never share a row:
+All rows share one table. Every number in the ML-DSA, FN-DSA and SLH-DSA rows comes from the current run; sizes are the lengths of the keys and signatures the run produced.
 
-1. **Measured.** Every number comes from the current run. Sizes are the lengths of the keys and signatures the run produced.
-2. **Size-only record (not measured).** This is the Yukon `shrincspl-us` row. The 2,812-byte signature is the leaderboard record. The 48-byte public key, the 2,860-byte combined size and the 2^40 signature budget are **provisional** SHRINCS draft parameters. They are not confirmed for the exact leaderboard artifact. Signing and verification times are `—`. The experimental [`shrincs`](https://crates.io/crates/shrincs) crate is not the leaderboard candidate, so it is not used.
+The Yukon `shrincspl-us` row is **size-only and not measured**. The 2,812-byte signature is the leaderboard record. The 48-byte public key, the 2,860-byte combined size and the 2^40 signature budget are **provisional** SHRINCS draft parameters, marked ⁴ in the report. They are not confirmed for the exact leaderboard artifact. Signing and verification times are `—`. The experimental [`shrincs`](https://crates.io/crates/shrincs) crate is not the leaderboard candidate, so it is not used.
 
-To add Yukon timings later, add the exact Rust implementation as a dev-dependency, write a `bench_*` function like the others, and move the row into the measured table.
+To add Yukon timings later, add the exact Rust implementation as a dev-dependency, write a `bench_*` function like the others, and replace the size-only row with its result.
 
 ## Sample run (not a reference result)
 
@@ -75,8 +74,9 @@ Run in a Linux ARM64 VM on Apple silicon (`aarch64`, MIDR implementer 0x61), rus
 | FN-DSA-512 (Falcon-512) | fn-dsa 0.4.0 (native FP, no NEON-specific code) | 140.5 | 152.3 | 15.5 | 15.7 | 666 | 897 | 1563 | stateless |
 | FN-DSA-1024 (Falcon-1024) | fn-dsa 0.4.0 (native FP, no NEON-specific code) | 273.3 | 288.3 | 30.7 | 32.4 | 1280 | 1793 | 3073 | stateless |
 | SLH-DSA-SHA2-128s | slh-dsa 0.2.0 (ARMv8 SHA2 instructions) | 100044 | 107486 | 101.1 | 106.3 | 7856 | 32 | 7888 | 2^64 |
+| Yukon shrincspl-us (leaderboard record, size only) | exact Rust implementation not yet added | — | — | — | — | 2812 | 48 * | 2860 * | 2^40 * |
 
-Size-only, not measured: Yukon `shrincspl-us`, 2812 B signature + 48 B public key (provisional) = 2860 B, 2^40 signatures per key (provisional).
+\* Provisional SHRINCS draft parameters, not measured and not confirmed for the leaderboard artifact.
 
 ## CI
 

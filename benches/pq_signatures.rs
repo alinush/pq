@@ -399,7 +399,7 @@ fn report(rows: &[Measured], cfg: &Config) -> String {
         cfg.warmups,
     ));
 
-    out.push_str("### Measured ¹\n\n");
+    out.push_str("### Results ¹\n\n");
     out.push_str("| Scheme | Rust implementation (path used on this CPU) | Sign p50 (µs) | Sign p95 (µs) | Verify p50 (µs) | Verify p95 (µs) | Signature (B) | Public key (B) | Sig + PK (B) | Max signatures/key |\n");
     out.push_str("|---|---|---:|---:|---:|---:|---:|---:|---:|---|\n");
     for r in rows {
@@ -418,10 +418,9 @@ fn report(rows: &[Measured], cfg: &Config) -> String {
         ));
     }
 
-    out.push_str("\n### Size-only record (not measured)\n\n");
-    out.push_str("| Scheme | Rust implementation | Sign (µs) | Verify (µs) | Signature (B) | Public key (B) | Sig + PK (B) | Max signatures/key |\n");
-    out.push_str("|---|---|---:|---:|---:|---:|---:|---|\n");
-    out.push_str("| Yukon shrincspl-us (leaderboard record) | exact Rust candidate not yet integrated | — | — | 2812 | 48 ⁴ | 2860 ⁴ | 2^40 ⁴ |\n");
+    // Size-only row: nothing here is measured. Timings stay blank until the exact
+    // Rust implementation of the leaderboard candidate is added.
+    out.push_str("| Yukon shrincspl-us (leaderboard record, size only) | exact Rust implementation not yet added | — | — | — | — | 2812 | 48 ⁴ | 2860 ⁴ | 2^40 ⁴ |\n");
 
     out.push_str(
         "\nNotes:\n\n\
@@ -430,7 +429,7 @@ ML-DSA signing time varies with the number of rejection-sampling rounds, which i
 Signing randomness for ML-DSA and SLH-DSA (hedged) is drawn before the timer starts; fn-dsa draws its seed from the OS RNG inside `sign`, so one `getrandom` call is included in its signing time.\n\
 - ² Stateless: there is no hard per-key limit. NIST's security model for these schemes assumes up to 2^64 signatures per key.\n\
 - ³ Stateless, but the FIPS 205 parameter sets are sized for at most 2^64 signatures per key; security degrades gradually beyond that.\n\
-- ⁴ Provisional, not measured: the 48-byte public key and the 2^40 budget come from the SHRINCS draft parameters and are not confirmed for the exact leaderboard artifact. Only the 2,812-byte signature size is taken from the record.\n",
+- ⁴ Provisional, not measured. The Yukon row is size-only: the 2,812-byte signature is the leaderboard record; the 48-byte public key and the 2^40 budget come from the SHRINCS draft parameters and are not confirmed for the exact leaderboard artifact. All other rows are measured in this run.\n",
     );
     out
 }
