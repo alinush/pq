@@ -70,11 +70,11 @@ Run in a Linux ARM64 VM on Apple silicon (`aarch64`, MIDR implementer 0x61), rus
 
 | Scheme | Rust implementation | Sign avg (µs) | Verify avg (µs) | Signature (B) | Public key (B) | Sig + PK (B) | Max signatures/key |
 |---|---|---:|---:|---:|---:|---:|---|
-| ML-DSA-65 | libcrux-ml-dsa 0.0.12¹ | 212.9 | 61.3 | 3309 | 1952 | 5261 | stateless² |
-| Falcon-512 | fn-dsa 0.4.0³ | 149.0 | 16.2 | 666 | 897 | 1563 | stateless² |
-| Falcon-1024 | fn-dsa 0.4.0³ | 276.3 | 31.0 | 1280 | 1793 | 3073 | stateless² |
-| SLH-DSA-SHA2-128s | slh-dsa 0.2.0⁴ | 101215 | 97.9 | 7856 | 32 | 7888 | 2^64⁵ |
-| Yukon shrincspl-us⁶ | — | — | — | 2812 | 48⁶ | 2860⁶ | 2^40⁶ |
+| ML-DSA-65 | libcrux-ml-dsa 0.0.12¹ | 212.9 | 61.3 | 3,309 | 1,952 | 5,261 | stateless² |
+| Falcon-512 | fn-dsa 0.4.0³ | 149.0 | 16.2 | 666 | 897 | 1,563 | stateless² |
+| Falcon-1024 | fn-dsa 0.4.0³ | 276.3 | 31.0 | 1,280 | 1,793 | 3,073 | stateless² |
+| SLH-DSA-SHA2-128s | slh-dsa 0.2.0⁴ | 101,215 | 97.9 | 7,856 | 32 | 7,888 | 2^64⁵ |
+| Yukon shrincspl-us⁶ | — | — | — | 2,812 | 48⁶ | 2,860⁶ | 2^40⁶ |
 
 1. Path on this CPU: NEON SHAKE x4 + portable arithmetic (AVX2 on x86-64).
 2. Stateless: no hard per-key limit. NIST's security model assumes up to 2^64 signatures per key.

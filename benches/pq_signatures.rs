@@ -397,9 +397,23 @@ fn superscript(n: usize) -> String {
         .collect()
 }
 
+/// Format an integer with commas as thousands separators, e.g. 101215 -> "101,215".
+fn commas(n: u64) -> String {
+    let digits = n.to_string();
+    let mut out = String::new();
+    for (i, c) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
+            out.push(',');
+        }
+        out.push(c);
+    }
+    out
+}
+
+/// Latency in µs: one decimal below 1,000 µs, whole µs with thousands separators above.
 fn us(x: f64) -> String {
     if x >= 1000.0 {
-        format!("{x:.0}")
+        commas(x.round() as u64)
     } else {
         format!("{x:.1}")
     }
@@ -444,9 +458,9 @@ Signing randomness for ML-DSA and SLH-DSA (hedged) is drawn before the timer sta
             r.implementation,
             us(r.sign.mean),
             us(r.verify.mean),
-            r.sig_bytes,
-            r.pk_bytes,
-            r.sig_bytes + r.pk_bytes,
+            commas(r.sig_bytes as u64),
+            commas(r.pk_bytes as u64),
+            commas((r.sig_bytes + r.pk_bytes) as u64),
             r.budget,
         ));
     }
@@ -459,7 +473,7 @@ The 48-byte public key and the 2^40 budget are provisional SHRINCS draft paramet
 Timings stay blank until the exact Rust implementation is added. All other rows are measured in this run.",
     );
     out.push_str(&format!(
-        "| Yukon shrincspl-us{yukon} | — | — | — | 2812 | 48{yukon} | 2860{yukon} | 2^40{yukon} |\n"
+        "| Yukon shrincspl-us{yukon} | — | — | — | 2,812 | 48{yukon} | 2,860{yukon} | 2^40{yukon} |\n"
     ));
 
     out.push_str("\nNotes:\n\n");
