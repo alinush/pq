@@ -49,7 +49,7 @@ jobs:
           ITERATIONS: ${{ inputs.iterations || '1000' }}
           SLOW_ITERATIONS: ${{ inputs.slow_iterations || '20' }}
         run: >
-          scripts/run-benches.sh results-${{ matrix.arch }}.md --
+          ./run-benches.sh results-${{ matrix.arch }}.md --
           --iterations "$ITERATIONS" --slow-iterations "$SLOW_ITERATIONS"
       - name: Add result to workflow summary
         run: cat results-${{ matrix.arch }}.md >> "$GITHUB_STEP_SUMMARY"

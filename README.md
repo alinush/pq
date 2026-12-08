@@ -29,9 +29,9 @@ The benchmark lives in `benches/pq_signatures.rs`, the standard Cargo location. 
 
 The simplest way is the wrapper script. It runs all benchmarks, writes the Markdown report to a file and then prints that file:
 
-    scripts/run-benches.sh                           # writes results-<arch>.md (e.g. results-aarch64.md)
-    scripts/run-benches.sh my-run.md                 # choose the output file
-    scripts/run-benches.sh -- --iterations 200       # pass options to the bench (see below)
+    ./run-benches.sh                                 # writes results-<arch>.md (e.g. results-aarch64.md)
+    ./run-benches.sh my-run.md                       # choose the output file
+    ./run-benches.sh -- --iterations 200             # pass options to the bench (see below)
 
 Or call Cargo directly:
 
@@ -84,7 +84,7 @@ Size-only, not measured: Yukon `shrincspl-us`, 2812 B signature + 48 B public ke
 `.github/workflows/bench.yml` runs on pushes to `main`, on pull requests, and on manual dispatch, where the sample counts can be set.
 
 - **`lint`:** `cargo fmt --check`, plus `cargo clippy -D warnings` for both x86-64 and AArch64.
-- **`bench`:** runs `scripts/run-benches.sh` on `ubuntu-24.04` (x86-64) and `ubuntu-24.04-arm` (ARM64). Each result goes to the job summary and is uploaded as an artifact (`benchmark-x86_64`, `benchmark-aarch64`).
+- **`bench`:** runs `./run-benches.sh` on `ubuntu-24.04` (x86-64) and `ubuntu-24.04-arm` (ARM64). Each result goes to the job summary and is uploaded as an artifact (`benchmark-x86_64`, `benchmark-aarch64`).
 
 Shared runners are noisy. Use CI tables to compare schemes within one run, not runs with each other.
 
