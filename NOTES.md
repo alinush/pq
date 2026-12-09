@@ -4,13 +4,14 @@ Details behind the README.
 
 ## Methodology
 
-- **Timing:** each operation is timed alone with `std::time::Instant`, on one thread. The report gives the mean. Key generation is not timed.
-- **Samples:** 1,000 per operation by default; 20 for SHRINCS, SLH-DSA and Yukon signing (`--slow-iterations`), after up to 20 untimed warmups (2 for the slow ones).
+- **Timing:** each operation is timed alone with `std::time::Instant`, on one thread. The report gives the mean.
+- **Samples:** 1,000 per operation by default; 20 for SHRINCS, SLH-DSA and Yukon key generation and signing (`--slow-iterations`), 100 for Falcon key generation, after up to 20 untimed warmups (2 for the slow ones).
+- **Key generation:** from fresh randomness (drawn before the timer) until the key can sign, public key included. So it includes per-key precomputation that signing relies on: FAEST's unpacked key and Yukon's top-layer tree. SHRINCS's includes its stateful tree, which the benchmark sizes at 32 leaves (unbalanced, depth 31); a larger stateful tree costs more. Falcon's time varies with the seed.
 - **Build:** `cargo bench` profile with `opt-level = 3`, fat LTO, one codegen unit, and `-C target-cpu=native` (`.cargo/config.toml`). Crate versions are pinned with `=`, `Cargo.lock` is committed, and `rust-toolchain.toml` pins rustc.
 - **Message:** a fixed 64-byte message with an empty context string; FN-DSA uses `DOMAIN_NONE` with raw hashing (`HASH_ID_RAW`). Yukon signs SHA-256(message), since `M167_2832` signs exactly 32 bytes (`sign_bytes`); each Yukon signing sample uses a fresh random 64-byte message, because its deterministic signing time depends on the message.
 - **Randomness:** ML-DSA (hedged) and SLH-DSA (hedged, FIPS 205 `opt_rand`) take signing randomness as an argument, drawn before the timer starts. `fn-dsa` reads its seed from the OS RNG inside `sign`, so one `getrandom` call is included in its signing time.
 - **Checks:** every run verifies each scheme's own signature and checks it rejects a signature over a different message.
-- **Not measured:** key generation, memory use, batching, multi-core throughput.
+- **Not measured:** memory use, batching, multi-core throughput.
 - **Max signatures/key:** ML-DSA and Falcon are stateless; NIST's security model assumes up to 2^64 signatures per key. The SLH-DSA parameter sets are sized for 2^64. Yukon is stateless, but its proof covers 2^40 signing requests per key. SHRINCS's stateless parameters are sized for 2^40.
 
 ## Implementations
@@ -19,7 +20,7 @@ Details behind the README.
 - **Falcon:** `fn-dsa` (Pornin). AVX2 on x86-64; native floating point, no NEON-specific code, on AArch64.
 - **SLH-DSA:** `slh-dsa` (RustCrypto). SHA-256 through `sha2`, which uses SHA-NI or the ARMv8 SHA2 instructions. It caches the state after the padded `PK.seed` block, so most hash calls cost one compression.
 
-- **FAEST:** `faest` (AIT, the FAEST team), which implements the v2 specification; the current spec (v3, NIST round 3) has 10–21% smaller signatures and similar speed, but has no Rust implementation yet. Field arithmetic uses AVX2 + PCLMULQDQ on x86-64 when the build enables them (it does, with `target-cpu=native`); on AArch64 it is portable, so this crate is about 4–6× slower there than the team's optimized C (spec v3, Table 9.1: FAEST-128s signs in 4.8 ms on an Apple M1). The benchmark uses the "unpacked" signing key, which stores the message-independent witness (computed once per key, untimed), and randomized signing with randomness drawn before the timer. FAEST-s runs use 20 samples, FAEST-f 100.
+- **FAEST:** `faest` (AIT, the FAEST team), which implements the v2 specification; the current spec (v3, NIST round 3) has 10–21% smaller signatures and similar speed, but has no Rust implementation yet. Field arithmetic uses AVX2 + PCLMULQDQ on x86-64 when the build enables them (it does, with `target-cpu=native`); on AArch64 it is portable, so this crate is about 4–6× slower there than the team's optimized C (spec v3, Table 9.1: FAEST-128s signs in 4.8 ms on an Apple M1). The benchmark uses the "unpacked" signing key, which stores the message-independent witness (computed once per key, in key generation), and randomized signing with randomness drawn before the timer. FAEST-s runs use 20 samples, FAEST-f 100.
 - **FAEST security** (spec v3, §1 and §10): EUF-CMA with a ROM proof and a tight QROM proof. The proof needs AES-λ to be pseudorandom (the public key is AES under the secret key of public inputs, and AES-CTR is the PRG) and SHAKE (SHAKE128 for λ = 128, SHAKE256 otherwise) to be a random oracle. No algebraic or lattice assumption.
 
 ## SHRINCS, stateless
@@ -62,7 +63,7 @@ The shrincspl-us competition defines an entry as three RV64IM programs (keygen, 
 
 - `run_chains` in `scheme.rs` advances independent chains in lockstep and hashes their steps together (`sha256x.rs`, up to 4 compressions interleaved): the 22 WOTS+C chains of a leaf, the guard chains at one level of a BGS owner tree, and the ~47 BGS guard chains that verification can compute from the signature up front.
 - Signing searches (`H_msg` trials, `H_wots` counters) hash 4 tries at a time and examine them in order; up to 3 answers past each hit are discarded. Signatures are unchanged.
-- `SigningKey` builds the key's 512-leaf top-layer tree once instead of on every signature (about 11% of signing). The benchmark uses it; like key generation, building it is not timed.
+- `SigningKey` builds the key's 512-leaf top-layer tree once instead of on every signature (about 11% of signing). The benchmark uses it and counts building it as key generation.
 
 Measured against the 22.4 ns floor: the hypertree layers of verification run at it; the BGS part (about 33 µs) is mostly ~350 hashes that depend on each other. So verification cannot go much below about 120 µs, and signing below about 150 ms, with standard SHA-256 on this core. Two ideas did not help: a 4-lane NEON software SHA-256 running alongside the SHA instructions (95 ns per compression alone, and it slows the SHA instructions down, so the mix never beats 22.4 ns), and feeding the independent BGS chains into the dependent chain's batches (slower: each dependent step then waits for a full batch). Skipping the message schedule for the constant padding block made no difference either. The `slh-dsa` crate does none of this batching, so it has the same kind of room to improve.
 

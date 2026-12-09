@@ -20,7 +20,7 @@ Built with `-C target-cpu=native` (`.cargo/config.toml`). Versions and the toolc
     ./run-benches.sh                       # writes and prints results-<arch>.md
     ./run-benches.sh -- --iterations 200   # options: cargo bench -- --help
 
-Single-threaded; reports the mean. Key generation is not timed.
+Single-threaded; reports the mean.
 
 ## SHRINCS, stateless
 
@@ -45,34 +45,34 @@ ARM64 Linux VM on Apple silicon. CI runs it on GitHub's x86-64 and ARM64 runners
 
 ### 128-bit security
 
-| Scheme | Sign (µs) | Verify (µs) | Sig (B) | PK (B) | Sig + PK (B) | Max sigs/key |
-|---|---:|---:|---:|---:|---:|---|
-| Falcon-512 | $\color{#38a44c}{\text{141.7}}$ | $\color{#2da44e}{\text{15.8}}$ | $\color{#2da44e}{\text{666}}$ | $\color{#d0392e}{\text{897}}$ | $\color{#2da44e}{\text{1,563}}$ | $\color{#2da44e}{\text{stateless}}$ |
-| ML-DSA-44 | $\color{#2da44e}{\text{110.0}}$ | $\color{#45a449}{\text{26.4}}$ | $\color{#d4a12c}{\text{2,420}}$ | $\color{#cf222e}{\text{1,312}}$ | $\color{#d49d2c}{\text{3,732}}$ | $\color{#2da44e}{\text{stateless}}$ |
-| SHRINCS, stateless | $\color{#d14a2d}{\text{55,657}}$ | $\color{#65a543}{\text{52.9}}$ | $\color{#d0432e}{\text{5,777}}$ | $\color{#80a53d}{\text{48}}$ | $\color{#d1542d}{\text{5,825}}$ | $\color{#cf222e}{2^{40}}$ |
-| SLH-DSA-SHA2-128s | $\color{#d0392e}{\text{89,025}}$ | $\color{#7fa53d}{\text{92.2}}$ | $\color{#cf222e}{\text{7,856}}$ | $\color{#62a543}{\text{32}}$ | $\color{#cf222e}{\text{7,888}}$ | $\color{#d4a72c}{2^{64}}$ |
-| Yukon shrincspl-us $\color{#cf222e}{\text{(127 bits)}}$ | $\color{#cf222e}{\text{169,039}}$ | $\color{#90a63a}{\text{133.8}}$ | $\color{#d3912c}{\text{2,803}}$ | $\color{#2da44e}{\text{16}}$ | $\color{#a7a635}{\text{2,819}}$ | $\color{#cf222e}{2^{40}}$ |
-| FAEST-128f | $\color{#d3992c}{\text{6,350}}$ | $\color{#d1562d}{\text{5,100}}$ | $\color{#d0402e}{\text{5,924}}$ | $\color{#62a543}{\text{32}}$ | $\color{#d1502d}{\text{5,956}}$ | $\color{#2da44e}{\text{stateless}}$ |
-| FAEST-128s | $\color{#d26a2d}{\text{23,326}}$ | $\color{#cf222e}{\text{21,008}}$ | $\color{#d15e2d}{\text{4,506}}$ | $\color{#62a543}{\text{32}}$ | $\color{#d27d2d}{\text{4,538}}$ | $\color{#2da44e}{\text{stateless}}$ |
+| Scheme | Keygen (µs) | Sign (µs) | Verify (µs) | Sig (B) | PK (B) | Sig + PK (B) | Max sigs/key |
+|---|---:|---:|---:|---:|---:|---:|---|
+| Falcon-512 | $\color{#d1552d}{\text{4,113}}$ | $\color{#3da44b}{\text{159.4}}$ | $\color{#2da44e}{\text{18.5}}$ | $\color{#2da44e}{\text{666}}$ | $\color{#d0392e}{\text{897}}$ | $\color{#2da44e}{\text{1,563}}$ | $\color{#2da44e}{\text{stateless}}$ |
+| ML-DSA-44 | $\color{#6ca541}{\text{25.7}}$ | $\color{#2da44e}{\text{111.6}}$ | $\color{#3ea44a}{\text{26.8}}$ | $\color{#d4a12c}{\text{2,420}}$ | $\color{#cf222e}{\text{1,312}}$ | $\color{#d49d2c}{\text{3,732}}$ | $\color{#2da44e}{\text{stateless}}$ |
+| SHRINCS, stateless | $\color{#d0372e}{\text{10,487}}$ | $\color{#d04a2d}{\text{57,824}}$ | $\color{#5ba545}{\text{49.5}}$ | $\color{#d0432e}{\text{5,777}}$ | $\color{#80a53d}{\text{48}}$ | $\color{#d1542d}{\text{5,825}}$ | $\color{#cf222e}{2^{40}}$ |
+| SLH-DSA-SHA2-128s | $\color{#d0332e}{\text{11,991}}$ | $\color{#d0392e}{\text{90,148}}$ | $\color{#7aa53e}{\text{95.2}}$ | $\color{#cf222e}{\text{7,856}}$ | $\color{#62a543}{\text{32}}$ | $\color{#cf222e}{\text{7,888}}$ | $\color{#d4a72c}{2^{64}}$ |
+| Yukon shrincspl-us $\color{#cf222e}{\text{(127 bits)}}$ | $\color{#cf222e}{\text{20,120}}$ | $\color{#cf222e}{\text{172,352}}$ | $\color{#8ca63b}{\text{138.6}}$ | $\color{#d3912c}{\text{2,803}}$ | $\color{#2da44e}{\text{16}}$ | $\color{#a7a635}{\text{2,819}}$ | $\color{#cf222e}{2^{40}}$ |
+| FAEST-128f | $\color{#2ea44e}{\text{5.6}}$ | $\color{#d3992c}{\text{6,439}}$ | $\color{#d1582d}{\text{5,233}}$ | $\color{#d0402e}{\text{5,924}}$ | $\color{#62a543}{\text{32}}$ | $\color{#d1502d}{\text{5,956}}$ | $\color{#2da44e}{\text{stateless}}$ |
+| FAEST-128s | $\color{#2da44e}{\text{5.5}}$ | $\color{#d2692d}{\text{24,346}}$ | $\color{#cf222e}{\text{21,889}}$ | $\color{#d15e2d}{\text{4,506}}$ | $\color{#62a543}{\text{32}}$ | $\color{#d27d2d}{\text{4,538}}$ | $\color{#2da44e}{\text{stateless}}$ |
 
 ### 192-bit security
 
-| Scheme | Sign (µs) | Verify (µs) | Sig (B) | PK (B) | Sig + PK (B) | Max sigs/key |
-|---|---:|---:|---:|---:|---:|---|
-| ML-DSA-65 | $\color{#2da44e}{\text{183.3}}$ | $\color{#2da44e}{\text{43.2}}$ | $\color{#2da44e}{\text{3,309}}$ | $\color{#cf222e}{\text{1,952}}$ | $\color{#2da44e}{\text{5,261}}$ | $\color{#2da44e}{\text{stateless}}$ |
-| SLH-DSA-SHA2-192s | $\color{#cf222e}{\text{179,901}}$ | $\color{#6da541}{\text{175.1}}$ | $\color{#cf222e}{\text{16,224}}$ | $\color{#2da44e}{\text{48}}$ | $\color{#cf222e}{\text{16,272}}$ | $\color{#d4a72c}{2^{64}}$ |
-| FAEST-192f | $\color{#d2722d}{\text{22,539}}$ | $\color{#d1512d}{\text{17,578}}$ | $\color{#d0302e}{\text{14,948}}$ | $\color{#2da44e}{\text{48}}$ | $\color{#d0352e}{\text{14,996}}$ | $\color{#2da44e}{\text{stateless}}$ |
-| FAEST-192s | $\color{#d0402e}{\text{82,916}}$ | $\color{#cf222e}{\text{63,971}}$ | $\color{#d15f2d}{\text{11,260}}$ | $\color{#2da44e}{\text{48}}$ | $\color{#d2782d}{\text{11,308}}$ | $\color{#2da44e}{\text{stateless}}$ |
+| Scheme | Keygen (µs) | Sign (µs) | Verify (µs) | Sig (B) | PK (B) | Sig + PK (B) | Max sigs/key |
+|---|---:|---:|---:|---:|---:|---:|---|
+| ML-DSA-65 | $\color{#75a53f}{\text{59.8}}$ | $\color{#2da44e}{\text{189.3}}$ | $\color{#2da44e}{\text{44.5}}$ | $\color{#2da44e}{\text{3,309}}$ | $\color{#cf222e}{\text{1,952}}$ | $\color{#2da44e}{\text{5,261}}$ | $\color{#2da44e}{\text{stateless}}$ |
+| SLH-DSA-SHA2-192s | $\color{#cf222e}{\text{18,022}}$ | $\color{#cf222e}{\text{186,098}}$ | $\color{#74a53f}{\text{212.3}}$ | $\color{#cf222e}{\text{16,224}}$ | $\color{#2da44e}{\text{48}}$ | $\color{#cf222e}{\text{16,272}}$ | $\color{#d4a72c}{2^{64}}$ |
+| FAEST-192f | $\color{#2da44e}{\text{12.4}}$ | $\color{#d2722d}{\text{23,327}}$ | $\color{#d1522d}{\text{17,981}}$ | $\color{#d0302e}{\text{14,948}}$ | $\color{#2da44e}{\text{48}}$ | $\color{#d0352e}{\text{14,996}}$ | $\color{#2da44e}{\text{stateless}}$ |
+| FAEST-192s | $\color{#2da44e}{\text{12.4}}$ | $\color{#d0402e}{\text{84,463}}$ | $\color{#cf222e}{\text{66,292}}$ | $\color{#d15f2d}{\text{11,260}}$ | $\color{#2da44e}{\text{48}}$ | $\color{#d2782d}{\text{11,308}}$ | $\color{#2da44e}{\text{stateless}}$ |
 
 ### 256-bit security
 
-| Scheme | Sign (µs) | Verify (µs) | Sig (B) | PK (B) | Sig + PK (B) | Max sigs/key |
-|---|---:|---:|---:|---:|---:|---|
-| Falcon-1024 | $\color{#3aa44b}{\text{281.8}}$ | $\color{#2da44e}{\text{33.9}}$ | $\color{#2da44e}{\text{1,280}}$ | $\color{#d03b2e}{\text{1,793}}$ | $\color{#2da44e}{\text{3,073}}$ | $\color{#2da44e}{\text{stateless}}$ |
-| ML-DSA-87 | $\color{#2da44e}{\text{219.5}}$ | $\color{#48a448}{\text{67.6}}$ | $\color{#b5a632}{\text{4,627}}$ | $\color{#cf222e}{\text{2,592}}$ | $\color{#aaa634}{\text{7,219}}$ | $\color{#2da44e}{\text{stateless}}$ |
-| SLH-DSA-SHA2-256s | $\color{#cf222e}{\text{170,080}}$ | $\color{#7aa53e}{\text{236.0}}$ | $\color{#cf222e}{\text{29,792}}$ | $\color{#45a449}{\text{64}}$ | $\color{#cf222e}{\text{29,856}}$ | $\color{#d4a72c}{2^{64}}$ |
-| FAEST-256f | $\color{#d1592d}{\text{42,958}}$ | $\color{#d1512d}{\text{34,421}}$ | $\color{#cf2c2e}{\text{26,548}}$ | $\color{#2da44e}{\text{48}}$ | $\color{#d0302e}{\text{26,596}}$ | $\color{#2da44e}{\text{stateless}}$ |
-| FAEST-256s | $\color{#cf252e}{\text{157,878}}$ | $\color{#cf222e}{\text{149,739}}$ | $\color{#d0412e}{\text{20,696}}$ | $\color{#2da44e}{\text{48}}$ | $\color{#d14d2d}{\text{20,744}}$ | $\color{#2da44e}{\text{stateless}}$ |
+| Scheme | Keygen (µs) | Sign (µs) | Verify (µs) | Sig (B) | PK (B) | Sig + PK (B) | Max sigs/key |
+|---|---:|---:|---:|---:|---:|---:|---|
+| Falcon-1024 | $\color{#cf222e}{\text{19,468}}$ | $\color{#3ea44b}{\text{304.6}}$ | $\color{#2da44e}{\text{33.7}}$ | $\color{#2da44e}{\text{1,280}}$ | $\color{#d03b2e}{\text{1,793}}$ | $\color{#2da44e}{\text{3,073}}$ | $\color{#2da44e}{\text{stateless}}$ |
+| ML-DSA-87 | $\color{#74a53f}{\text{69.0}}$ | $\color{#2da44e}{\text{218.8}}$ | $\color{#49a548}{\text{68.9}}$ | $\color{#b5a632}{\text{4,627}}$ | $\color{#cf222e}{\text{2,592}}$ | $\color{#aaa634}{\text{7,219}}$ | $\color{#2da44e}{\text{stateless}}$ |
+| SLH-DSA-SHA2-256s | $\color{#d0332e}{\text{12,459}}$ | $\color{#cf222e}{\text{170,321}}$ | $\color{#7aa53e}{\text{235.3}}$ | $\color{#cf222e}{\text{29,792}}$ | $\color{#45a449}{\text{64}}$ | $\color{#cf222e}{\text{29,856}}$ | $\color{#d4a72c}{2^{64}}$ |
+| FAEST-256f | $\color{#2da44e}{\text{14.8}}$ | $\color{#d1582d}{\text{44,448}}$ | $\color{#d1512d}{\text{36,226}}$ | $\color{#cf2c2e}{\text{26,548}}$ | $\color{#2da44e}{\text{48}}$ | $\color{#d0302e}{\text{26,596}}$ | $\color{#2da44e}{\text{stateless}}$ |
+| FAEST-256s | $\color{#32a44d}{\text{16.4}}$ | $\color{#cf242e}{\text{163,603}}$ | $\color{#cf222e}{\text{159,458}}$ | $\color{#d0412e}{\text{20,696}}$ | $\color{#2da44e}{\text{48}}$ | $\color{#d14d2d}{\text{20,744}}$ | $\color{#2da44e}{\text{stateless}}$ |
 
 ## Security assumptions
 

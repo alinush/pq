@@ -38,6 +38,8 @@ struct Measured {
     implementation: String,
     /// Footnote describing the code path taken on this CPU.
     path_note: String,
+    /// Key generation from fresh randomness until the key is ready to sign, public key included.
+    keygen: Stats,
     sign: Stats,
     verify: Stats,
     sig_bytes: usize,
@@ -181,8 +183,8 @@ fn args() -> Config {
                 println!(
                     "Usage: cargo bench -- [--iterations N] [--slow-iterations N] [--warmups N] [--output PATH] [--no-color]\n\n\
                      --iterations       samples per operation for fast schemes (default 1000)\n\
-                     --slow-iterations  samples for SHRINCS, SLH-DSA and Yukon signing (default 20)\n\
-                     --warmups          untimed warmup calls per operation (default 20; 2 for SHRINCS, SLH-DSA and Yukon signing)\n\
+                     --slow-iterations  samples for SHRINCS, SLH-DSA and Yukon keygen and signing (default 20)\n\
+                     --warmups          untimed warmup calls per operation (default 20; 2 for slow operations)\n\
                      --output           also write the Markdown report to PATH\n\
                      --no-color         plain numbers, without the green-to-red coloring"
                 );
@@ -242,6 +244,14 @@ macro_rules! bench_mldsa {
     ($name:literal, $module:ident, $bits:literal, $cfg:expr) => {{
         use libcrux_ml_dsa::$module::{generate_key_pair, sign, verify};
         let cfg: &Config = $cfg;
+        let keygen_stats = measure(
+            cfg.iterations,
+            cfg.warmups,
+            |_| os_random::<KEY_GENERATION_RANDOMNESS_SIZE>(),
+            |r| {
+                black_box(generate_key_pair(r));
+            },
+        );
         let kp = generate_key_pair(os_random::<KEY_GENERATION_RANDOMNESS_SIZE>());
         let sign_stats = measure(
             cfg.iterations,
@@ -285,6 +295,7 @@ macro_rules! bench_mldsa {
             security_bits: $bits,
             implementation: format!("libcrux-ml-dsa {LIBCRUX_ML_DSA_VERSION}"),
             path_note: format!("On this CPU: {path}."),
+            keygen: keygen_stats,
             sign: sign_stats,
             verify: verify_stats,
             sig_bytes: signature.as_ref().len(),
@@ -312,6 +323,17 @@ fn bench_fndsa(name: &'static str, logn: u32, security_bits: u32, cfg: &Config) 
     let mut kg = KeyPairGeneratorStandard::default();
     let mut sk_bytes = vec![0u8; sign_key_size(logn)];
     let mut pk = vec![0u8; vrfy_key_size(logn)];
+    // Key generation takes milliseconds: fewer samples. Its 32-byte seed is drawn before
+    // the timer; its time varies with the seed (rejection sampling).
+    let keygen_stats = measure(
+        (cfg.iterations / 10).max(cfg.slow_iterations),
+        cfg.warmups.min(2),
+        |_| pre_drawn(),
+        |mut r| {
+            kg.keygen(logn, &mut r, &mut sk_bytes, &mut pk);
+            black_box((&sk_bytes, &pk));
+        },
+    );
     kg.keygen(logn, &mut rng, &mut sk_bytes, &mut pk);
     let mut sk = SigningKeyStandard::decode(&sk_bytes).expect("FN-DSA signing key");
     let vk = VerifyingKeyStandard::decode(&pk).expect("FN-DSA verifying key");
@@ -359,6 +381,7 @@ fn bench_fndsa(name: &'static str, logn: u32, security_bits: u32, cfg: &Config) 
         path_note: format!(
             "On this CPU: {path}. Signing time includes one OS RNG call (fn-dsa draws its seed inside `sign`)."
         ),
+        keygen: keygen_stats,
         sign: sign_stats,
         verify: verify_stats,
         sig_bytes: sig.len(),
@@ -378,6 +401,14 @@ fn bench_slh_dsa<P: slh_dsa::ParameterSet>(
     use slh_dsa::{SigningKey, signature::Keypair};
     // `slh_keygen_internal` is FIPS 205 Algorithm 18 fed with OS randomness; it avoids
     // pulling in a third `rand_core` version just for key generation.
+    let keygen_stats = measure(
+        cfg.slow_iterations,
+        cfg.warmups.min(2),
+        |_| (os_random_vec(n), os_random_vec(n), os_random_vec(n)),
+        |(a, b, c)| {
+            black_box(SigningKey::<P>::slh_keygen_internal(&a, &b, &c).verifying_key());
+        },
+    );
     let (a, b, c) = (os_random_vec(n), os_random_vec(n), os_random_vec(n));
     let sk = SigningKey::<P>::slh_keygen_internal(&a, &b, &c);
     let vk = sk.verifying_key();
@@ -431,6 +462,7 @@ fn bench_slh_dsa<P: slh_dsa::ParameterSet>(
             let sha512 = cpu_path(("AVX2", "software"), "ARMv8 SHA-512 instructions", "avx2");
             format!("On this CPU: SHA-256 with {path}, SHA-512 with {sha512}.")
         },
+        keygen: keygen_stats,
         sign: sign_stats,
         verify: verify_stats,
         sig_bytes: sig.to_bytes().len(),
@@ -441,7 +473,8 @@ fn bench_slh_dsa<P: slh_dsa::ParameterSet>(
 }
 
 /// Hands out bytes drawn from the OS beforehand, so a randomized signer's RNG calls do not
-/// include an OS call inside the timer (as for ML-DSA and SLH-DSA).
+/// include an OS call inside the timer (as for ML-DSA and SLH-DSA). Used for FAEST, and for
+/// Falcon key generation.
 struct PreDrawn {
     bytes: [u8; 512],
     used: usize,
@@ -470,6 +503,25 @@ impl rand_core_010::TryRng for PreDrawn {
 
 impl rand_core_010::TryCryptoRng for PreDrawn {}
 
+/// The same for `fn-dsa`, which uses `rand_core` 0.6.
+impl rand_core_06::RngCore for PreDrawn {
+    fn next_u32(&mut self) -> u32 {
+        rand_core_010::Rng::next_u32(self)
+    }
+    fn next_u64(&mut self) -> u64 {
+        rand_core_010::Rng::next_u64(self)
+    }
+    fn fill_bytes(&mut self, dst: &mut [u8]) {
+        rand_core_010::Rng::fill_bytes(self, dst)
+    }
+    fn try_fill_bytes(&mut self, dst: &mut [u8]) -> Result<(), rand_core_06::Error> {
+        rand_core_06::RngCore::fill_bytes(self, dst);
+        Ok(())
+    }
+}
+
+impl rand_core_06::CryptoRng for PreDrawn {}
+
 fn pre_drawn() -> PreDrawn {
     PreDrawn {
         bytes: os_random(),
@@ -485,12 +537,17 @@ macro_rules! bench_faest {
         fn $fn(cfg: &Config) -> Measured {
             use faest::signature::SignatureEncoding;
             use faest::{ByteEncoding, Keypair, KeypairGenerator, RandomizedSigner, Verifier};
+            // Key generation includes unpacking: it is per-key work that signing relies on.
+            let n = if $slow { cfg.slow_iterations } else { (cfg.iterations / 10).max(cfg.slow_iterations) };
+            let w = cfg.warmups.min(2);
+            let keygen_stats = measure(n, w, |_| pre_drawn(), |mut rng| {
+                let sk = <$sk>::generate(&mut rng);
+                black_box((<$usk>::from(&sk), sk.verifying_key()));
+            });
             let sk = <$sk>::generate(&mut pre_drawn());
             let usk = <$usk>::from(&sk);
             let vk = sk.verifying_key();
             // Signing and verifying take milliseconds: fewer samples (20 for "s", 100 for "f").
-            let n = if $slow { cfg.slow_iterations } else { (cfg.iterations / 10).max(cfg.slow_iterations) };
-            let w = cfg.warmups.min(2);
             let sign_stats = measure(n, w, |_| pre_drawn(), |mut rng| {
                 let sig: $sig = usk.sign_with_rng(&mut rng, MESSAGE);
                 black_box(sig);
@@ -510,6 +567,7 @@ macro_rules! bench_faest {
                 security_bits: $bits,
                 implementation: format!("faest {FAEST_VERSION}"),
                 path_note: format!("On this CPU: {path}. FAEST v2; the current spec (v3) has 10–21% smaller signatures."),
+                keygen: keygen_stats,
                 sign: sign_stats,
                 verify: verify_stats,
                 sig_bytes: sig.to_bytes().len(),
@@ -662,6 +720,14 @@ fn bench_yukon(cfg: &Config) -> Measured {
     use pq_signature_bench::yukon;
     // `SigningKey` builds the key's top-layer tree once (untimed, like key generation),
     // so each signature skips it; the signatures are the same as `yukon::sign`'s.
+    let keygen_stats = measure(
+        cfg.slow_iterations,
+        cfg.warmups.min(2),
+        |_| os_random::<{ yukon::SECRET_KEY_BYTES }>(),
+        |sk| {
+            black_box(yukon::SigningKey::new(&sk).public_key());
+        },
+    );
     let key = yukon::SigningKey::new(&os_random::<{ yukon::SECRET_KEY_BYTES }>());
     let pk = key.public_key();
 
@@ -709,9 +775,10 @@ fn bench_yukon(cfg: &Config) -> Measured {
         implementation: "this repo (src/yukon)".into(),
         path_note: format!(
             "Native port of shrincspl-us entry M167_2832 (shrincs.golf {}). H = SHA-256 ({sha}). Signs SHA-256(message), \
-since M167_2832 signs 32 bytes. The key's top-layer tree is built once at key load, untimed.",
+since M167_2832 signs 32 bytes. The key's top-layer tree is built once, in key generation.",
             &yukon::SOURCE_COMMIT[..7]
         ),
+        keygen: keygen_stats,
         sign: sign_stats,
         verify: verify_stats,
         sig_bytes: sig.len(),
@@ -726,9 +793,21 @@ fn bench_shrincs(cfg: &Config) -> Measured {
     // Key generation also builds the stateful tree; its shape does not affect stateless
     // signing or verification. UXMSS of depth 31 (32 stateful signatures) is one of the
     // examples in the SHRINCS spec.
+    const STRUCTURE: [u8; 2] = [shrincs::FXMSS_SHAPE_UNBALANCED, 31];
+    let keygen_stats = measure(
+        cfg.slow_iterations,
+        cfg.warmups.min(2),
+        |_| os_random::<48>(),
+        |seed| {
+            black_box(
+                shrincs::SigningKey::from_seed(&seed, STRUCTURE)
+                    .expect("SHRINCS keygen")
+                    .public_key(),
+            );
+        },
+    );
     let key =
-        shrincs::SigningKey::from_seed(&os_random::<48>(), [shrincs::FXMSS_SHAPE_UNBALANCED, 31])
-            .expect("SHRINCS keygen");
+        shrincs::SigningKey::from_seed(&os_random::<48>(), STRUCTURE).expect("SHRINCS keygen");
     let pk = key.public_key();
 
     // Hedged stateless signing (opt_rand), randomness drawn outside the timer.
@@ -772,9 +851,11 @@ fn bench_shrincs(cfg: &Config) -> Measured {
         implementation: "this repo (src/shrincs)".into(),
         path_note: format!(
             "Native port of the SHRINCS spec (shrincs-bip {}): its stateless path, SLH-DSA-SHA2 with \
-h = 45, d = 5, a = 13, k = 10 ({sha}). The stateful path is not implemented.",
+h = 45, d = 5, a = 13, k = 10 ({sha}). The stateful path is not implemented; key generation \
+includes its tree, here 32 leaves (unbalanced, depth 31).",
             &shrincs::SOURCE_COMMIT[..7]
         ),
+        keygen: keygen_stats,
         sign: sign_stats,
         verify: verify_stats,
         sig_bytes: sig.len(),
@@ -873,7 +954,8 @@ fn report(rows: &[Measured], cfg: &Config) -> String {
     let mut out = String::new();
     out.push_str("## Post-quantum signature benchmark (Rust only)\n\n");
     out.push_str(&format!(
-        "`{}`, {}, `{}`, `-C target-cpu=native`, one thread. Mean of {} runs per operation ({} for SHRINCS, SLH-DSA and Yukon signing and for FAEST-s, {} for FAEST-f). \
+        "`{}`, {}, `{}`, `-C target-cpu=native`, one thread. Mean of {} runs per operation; {} for SHRINCS, SLH-DSA and Yukon key generation and signing and for FAEST-s, \
+{} for FAEST-f and Falcon key generation. Key generation runs until the key can sign, public key included. \
 Every scheme signs the same 64-byte message.\n\n",
         env::consts::ARCH,
         cpu_model(),
@@ -904,8 +986,8 @@ Every scheme signs the same 64-byte message.\n\n",
             continue;
         }
         out.push_str(&format!("### {level}-bit security\n\n"));
-        out.push_str("| Scheme | Implementation | Sign (µs) | Verify (µs) | Sig (B) | PK (B) | Sig + PK (B) | Max sigs/key |\n");
-        out.push_str("|---|---|---:|---:|---:|---:|---:|---|\n");
+        out.push_str("| Scheme | Implementation | Keygen (µs) | Sign (µs) | Verify (µs) | Sig (B) | PK (B) | Sig + PK (B) | Max sigs/key |\n");
+        out.push_str("|---|---|---:|---:|---:|---:|---:|---:|---|\n");
         // Per-column badness: higher security and more signatures per key are better; for
         // everything else, smaller is better.
         let col = |f: &dyn Fn(&Measured) -> f64, lower: bool, log: bool| {
@@ -931,6 +1013,7 @@ Every scheme signs the same 64-byte message.\n\n",
             })
             .collect();
         let cols = [
+            col(&|r| r.keygen.mean, true, true),
             col(&|r| r.sign.mean, true, true),
             col(&|r| r.verify.mean, true, true),
             col(&|r| r.sig_bytes as f64, true, true),
@@ -950,6 +1033,7 @@ Every scheme signs the same 64-byte message.\n\n",
                 )
             };
             let cells = [
+                us(r.keygen.mean),
                 us(r.sign.mean),
                 us(r.verify.mean),
                 commas(r.sig_bytes as u64),
@@ -963,8 +1047,8 @@ Every scheme signs the same 64-byte message.\n\n",
                 .map(|(t, b)| paint(t, b[i], cfg.color))
                 .collect();
             out.push_str(&format!(
-                "| {}{} | {}{path} | {} | {} | {} | {} | {} | {} |\n",
-                r.scheme, off_level, r.implementation, c[0], c[1], c[2], c[3], c[4], c[5],
+                "| {}{} | {}{path} | {} | {} | {} | {} | {} | {} | {} |\n",
+                r.scheme, off_level, r.implementation, c[0], c[1], c[2], c[3], c[4], c[5], c[6],
             ));
         }
         out.push('\n');
