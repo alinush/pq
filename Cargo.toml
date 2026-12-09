@@ -7,11 +7,20 @@ publish = false
 description = "Reproducible Rust-only benchmarks of post-quantum signature schemes"
 autobenches = false
 
-# The package is only a benchmark harness: `cargo bench` runs benches/pq_signatures.rs,
-# which uses its own timing loop (harness = false) so it can emit a Markdown table.
+# `cargo bench` runs benches/pq_signatures.rs, which uses its own timing loop
+# (harness = false) so it can emit a Markdown table. The library holds the Yukon
+# shrincspl-us implementation (src/yukon), which has no published crate.
+[lib]
+# Only benches/pq_signatures.rs is a benchmark; keeps `cargo bench -- --iterations N` working.
+bench = false
+
 [[bench]]
 name = "pq_signatures"
 harness = false
+
+[dependencies]
+# SHA-256 instantiation of the Yukon random oracle. Runtime-detected SHA-NI / ARMv8 SHA2.
+sha2 = "0.11"
 
 [dev-dependencies]
 # FN-DSA / Falcon (Thomas Pornin). Pure Rust. Runtime AVX2 dispatch on x86-64;

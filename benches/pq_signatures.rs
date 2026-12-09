@@ -46,6 +46,7 @@ struct Measured {
 }
 
 const STATELESS_NOTE: &str = "Stateless: there is no hard per-key limit. NIST's security model for these schemes assumes up to 2^64 signatures per key.";
+const YUKON_BUDGET_NOTE: &str = "Stateless, but the candidate's security proof covers at most 2^40 signing requests per key (the challenge's LIFETIME).";
 const FIPS205_NOTE: &str = "Stateless, but the FIPS 205 parameter sets are sized for at most 2^64 signatures per key; security degrades gradually beyond that.";
 
 struct Stats {
@@ -61,6 +62,7 @@ fn main() {
         bench_fndsa("Falcon-512", FN_DSA_LOGN_512, 128, &cfg),
         bench_fndsa("Falcon-1024", FN_DSA_LOGN_1024, 256, &cfg),
         bench_slh_dsa_sha2_128s(&cfg),
+        bench_yukon(&cfg),
     ];
     let report = report(&measured, &cfg);
     println!("{report}");
@@ -95,8 +97,8 @@ fn args() -> Config {
                 println!(
                     "Usage: cargo bench -- [--iterations N] [--slow-iterations N] [--warmups N] [--output PATH]\n\n\
                      --iterations       samples per operation for fast schemes (default 1000)\n\
-                     --slow-iterations  samples for SLH-DSA signing (default 20)\n\
-                     --warmups          untimed warmup calls per operation (default 20; 2 for SLH-DSA signing)\n\
+                     --slow-iterations  samples for SLH-DSA and Yukon signing (default 20)\n\
+                     --warmups          untimed warmup calls per operation (default 20; 2 for SLH-DSA and Yukon signing)\n\
                      --output           also write the Markdown report to PATH"
                 );
                 std::process::exit(0);
@@ -406,6 +408,71 @@ fn rustc_version() -> String {
         .unwrap_or_else(|| "unknown".into())
 }
 
+fn bench_yukon(cfg: &Config) -> Measured {
+    use pq_signature_bench::yukon::{self, Yukon};
+    let mut y = Yukon::new();
+    let sk = os_random::<{ yukon::SECRET_KEY_BYTES }>();
+    let (pk, _) = y.keygen(&sk);
+    let pk = pk.expect("Yukon keygen");
+
+    // Signing is deterministic; sign a fresh random 32-byte message each time
+    // (drawn before the timer starts).
+    let sign_stats = measure(
+        cfg.slow_iterations,
+        cfg.warmups.min(2),
+        |_| os_random::<{ yukon::MESSAGE_BYTES }>(),
+        |m| {
+            black_box(y.sign(&sk, &m).0.expect("Yukon sign"));
+        },
+    );
+    let msg = os_random::<{ yukon::MESSAGE_BYTES }>();
+    let sig = y.sign(&sk, &msg).0.expect("Yukon sign");
+    let verify_stats = measure(
+        cfg.iterations,
+        cfg.warmups,
+        |_| (),
+        |()| {
+            assert!(
+                y.verify(&msg, &pk, black_box(&sig)).0,
+                "Yukon verify failed"
+            );
+        },
+    );
+    let mut other = msg;
+    other[0] ^= 1;
+    assert!(
+        !y.verify(&other, &pk, &sig).0,
+        "Yukon accepted a wrong message"
+    );
+
+    let sha = cpu_path(
+        ("SHA-NI", "software SHA-256"),
+        if aarch64_has_sha2() {
+            "ARMv8 SHA2 instructions"
+        } else {
+            "software SHA-256"
+        },
+        "sha",
+    );
+    Measured {
+        scheme: "Yukon shrincspl-us",
+        security_bits: yukon::SECURITY_BITS,
+        implementation: "this repo (src/yukon)".into(),
+        path_note: format!(
+            "The exact leaderboard candidate (M167_2832, shrincs.golf commit {}): its three RV64IM program images, \
+extracted verbatim and run by this repo's RISC-V interpreter. The candidate's proof assumes an abstract random oracle; \
+here H = SHA-256 ({sha}), our choice. Messages are 32 bytes, the challenge's fixed size.",
+            &yukon::SOURCE_COMMIT[..7]
+        ),
+        sign: sign_stats,
+        verify: verify_stats,
+        sig_bytes: sig.len(),
+        pk_bytes: pk.len(),
+        budget: "2^40",
+        budget_note: YUKON_BUDGET_NOTE,
+    }
+}
+
 fn superscript(n: usize) -> String {
     const DIGITS: [char; 10] = ['⁰', '¹', '²', '³', '⁴', '⁵', '⁶', '⁷', '⁸', '⁹'];
     n.to_string()
@@ -440,7 +507,7 @@ fn report(rows: &[Measured], cfg: &Config) -> String {
     let mut out = String::new();
     out.push_str("## Post-quantum signature benchmark (Rust only)\n\n");
     out.push_str(&format!(
-        "- Architecture: `{}` / `{}`\n- CPU: {}\n- Compiler: `{}`, `cargo bench` profile (opt-level 3, fat LTO, 1 codegen unit), no `target-cpu` flag\n- Samples: {} per operation ({} for SLH-DSA signing), after {} untimed warmups (2 for SLH-DSA signing); single thread; key generation is not timed\n\n",
+        "- Architecture: `{}` / `{}`\n- CPU: {}\n- Compiler: `{}`, `cargo bench` profile (opt-level 3, fat LTO, 1 codegen unit), no `target-cpu` flag\n- Samples: {} per operation ({} for SLH-DSA and Yukon signing), after {} untimed warmups (2 for SLH-DSA and Yukon signing); single thread; key generation is not timed\n\n",
         env::consts::ARCH,
         env::consts::OS,
         cpu_model(),
@@ -486,17 +553,6 @@ Published cryptanalytic estimates for the lattice schemes are close to, and some
             r.budget,
         ));
     }
-
-    // Size-only row: nothing here is measured. Timings stay blank until the exact
-    // Rust implementation of the leaderboard candidate is added.
-    let yukon = mark(
-        "Size-only row, not measured. The 2,812-byte signature is the Yukon shrincspl-us leaderboard record. \
-The 128-bit level, the 48-byte public key and the 2^40 budget are provisional SHRINCS draft parameters, not confirmed for the exact leaderboard artifact. \
-Timings stay blank until the exact Rust implementation is added. All other rows are measured in this run.",
-    );
-    out.push_str(&format!(
-        "| Yukon shrincspl-us{yukon} | 128{yukon} | — | — | — | 2,812 | 48{yukon} | 2,860{yukon} | 2^40{yukon} |\n"
-    ));
 
     out.push_str("\nNotes:\n\n");
     for (i, n) in notes.iter().enumerate() {
