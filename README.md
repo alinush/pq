@@ -110,15 +110,15 @@ What each scheme's security proof assumes. All conjuncts (∧) must hold for the
 
 | Scheme | Proven notion | Proof model¹ | Assumptions that must hold |
 |---|---|---|---|
-| ML-DSA-44, ML-DSA-65 | SUF-CMA | QROM | MLWE ∧ MSIS ∧ SelfTargetMSIS² |
-| Falcon-512, Falcon-1024 | EUF-CMA | QROM | NTRU ∧ NTRU-SIS³ |
-| SLH-DSA-SHA2-128s | EUF-CMA | QROM | PRF ∧ PRF_msg ∧ ITSR ∧ SM-TCR ∧ SM-DSPR⁴ |
-| Yukon shrincspl-us | SUF-CMA, ≤ 2^40 signatures | classical ROM | H is a random oracle (here SHA-256)⁵ |
+| ML-DSA-44, ML-DSA-65 | SUF-CMA | QROM | MLWE ∧ MSIS ∧ SelfTargetMSIS ∧ SHAKE-256 is a random oracle² |
+| Falcon-512, Falcon-1024 | EUF-CMA | QROM | NTRU ∧ NTRU-SIS ∧ SHAKE-256 is a random oracle³ |
+| SLH-DSA-SHA2-128s | EUF-CMA | QROM | SHA-256 is a random oracle⁴ |
+| Yukon shrincspl-us | SUF-CMA, ≤ 2^40 signatures | classical ROM | SHA-256 is a random oracle⁵ |
 
 1. ROM: the proof treats the hash function as a random oracle queried classically. QROM: as a random oracle that a quantum adversary may query in superposition, which covers quantum attacks.
 2. MLWE: the public key is indistinguishable from uniform. SelfTargetMSIS: finding a short vector whose image, hashed together with the message, reproduces part of itself is hard; it gives EUF-CMA (Kiltz–Lyubashevsky–Schaffner 2018). MSIS adds strong unforgeability. SHAKE-256 is the random oracle. The QROM reduction is not tight; the parameters are set from the best known attacks on MLWE and MSIS.
 3. NTRU: the public key h = g/f mod q is indistinguishable from uniform. NTRU-SIS: finding short (s1, s2) with s1 + s2·h = c mod q is hard. GPV hash-and-sign proof (Gentry–Peikert–Vaikuntanathan 2008; QROM by Boneh et al. 2011) with SHAKE-256 as the random oracle. It also assumes the floating-point Gaussian sampler is close enough to the ideal one, an implementation property.
-4. Hülsing–Kudinov 2022. Only properties of SHA-256 are assumed: PRF (secret values from the seed), PRF_msg (the randomizer, HMAC-SHA-256), ITSR (interleaved target subset resilience of the message hash, MGF1-SHA-256), and SM-TCR and SM-DSPR (multi-target target-collision resistance and decisional second-preimage resistance of the tweakable hash). For FIPS 205's "simple" instances, SM-TCR and SM-DSPR are shown in the QROM, modelling SHA-256 as a random oracle. No algebraic or lattice assumption.
+4. SLH-DSA has no separate PRF: every primitive is SHA-256. PRF is SHA-256 over (PK.seed, ADRS, SK.seed), PRF_msg is HMAC-SHA-256, H_msg is MGF1-SHA-256, and F, H, T_l are SHA-256 over (PK.seed, ADRS, input). The Hülsing–Kudinov 2022 proof splits security into PRF ∧ PRF_msg ∧ ITSR ∧ SM-TCR ∧ SM-DSPR of these SHA-256-based functions; collision or second-preimage resistance alone would not imply the PRF properties. For FIPS 205's "simple" instances, SM-TCR and SM-DSPR are proved only in the QROM, so the proof as a whole rests on SHA-256 behaving as a random oracle. No algebraic or lattice assumption.
 5. Machine-checked Lean proof: any classical adversary making Q hash calls forges with probability at most Q/2^127, over the secret key and a uniformly random H. Instantiating H with SHA-256 is a heuristic step, as for every random-oracle proof. There is no proof against quantum adversaries (QROM). No algebraic or lattice assumption.
 
 ## CI
