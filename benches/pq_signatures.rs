@@ -756,9 +756,6 @@ Every scheme signs the same 64-byte message.\n\n",
         superscript(i + 1)
     };
 
-    let bits = mark(
-        "The level each parameter set targets; for Yukon, the bound shrincspl-us requires entries to prove.",
-    );
     // One table per security level; colors compare schemes within a table. Yukon's
     // 127 bits goes with 128.
     for (level, lo, hi) in [(128, 0, 128), (192, 129, 192), (256, 193, u32::MAX)] {
@@ -770,8 +767,8 @@ Every scheme signs the same 64-byte message.\n\n",
             continue;
         }
         out.push_str(&format!("### {level}-bit security\n\n"));
-        out.push_str(&format!("| Scheme | Security (bits){bits} | Implementation | Sign (µs) | Verify (µs) | Sig (B) | PK (B) | Sig + PK (B) | Max sigs/key |\n"));
-        out.push_str("|---|---:|---|---:|---:|---:|---:|---:|---|\n");
+        out.push_str("| Scheme | Implementation | Sign (µs) | Verify (µs) | Sig (B) | PK (B) | Sig + PK (B) | Max sigs/key |\n");
+        out.push_str("|---|---|---:|---:|---:|---:|---:|---|\n");
         // Per-column badness: higher security and more signatures per key are better; for
         // everything else, smaller is better.
         let col = |f: &dyn Fn(&Measured) -> f64, lower: bool, log: bool| {
@@ -797,7 +794,6 @@ Every scheme signs the same 64-byte message.\n\n",
             })
             .collect();
         let cols = [
-            col(&|r| r.security_bits as f64, false, false),
             col(&|r| r.sign.mean, true, true),
             col(&|r| r.verify.mean, true, true),
             col(&|r| r.sig_bytes as f64, true, true),
@@ -807,8 +803,16 @@ Every scheme signs the same 64-byte message.\n\n",
         ];
         for (i, r) in group.iter().enumerate() {
             let path = mark(&r.path_note);
+            // A scheme whose claimed bits differ from the table's level (Yukon: 127) says so.
+            let off_level = if r.security_bits == level {
+                String::new()
+            } else {
+                format!(
+                    " {}",
+                    paint(&format!("({} bits)", r.security_bits), 1.0, cfg.color)
+                )
+            };
             let cells = [
-                r.security_bits.to_string(),
                 us(r.sign.mean),
                 us(r.verify.mean),
                 commas(r.sig_bytes as u64),
@@ -822,8 +826,8 @@ Every scheme signs the same 64-byte message.\n\n",
                 .map(|(t, b)| paint(t, b[i], cfg.color))
                 .collect();
             out.push_str(&format!(
-                "| {} | {} | {}{path} | {} | {} | {} | {} | {} | {} |\n",
-                r.scheme, c[0], r.implementation, c[1], c[2], c[3], c[4], c[5], c[6],
+                "| {}{} | {}{path} | {} | {} | {} | {} | {} | {} |\n",
+                r.scheme, off_level, r.implementation, c[0], c[1], c[2], c[3], c[4], c[5],
             ));
         }
         out.push('\n');
