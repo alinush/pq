@@ -131,12 +131,12 @@ fn main() {
         ),
         bench_slh_dsa::<slh_dsa::Sha2_192s>("SLH-DSA-SHA2-192s", 24, 192, SLH_DSA_SECURITY, &cfg),
         bench_slh_dsa::<slh_dsa::Sha2_256s>("SLH-DSA-SHA2-256s", 32, 256, SLH_DSA_SECURITY, &cfg),
-        bench_faest_128s(&cfg),
         bench_faest_128f(&cfg),
-        bench_faest_192s(&cfg),
+        bench_faest_128s(&cfg),
         bench_faest_192f(&cfg),
-        bench_faest_256s(&cfg),
+        bench_faest_192s(&cfg),
         bench_faest_256f(&cfg),
+        bench_faest_256s(&cfg),
     ];
     let report = report(&measured, &cfg);
     println!("{report}");
