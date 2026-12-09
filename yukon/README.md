@@ -1,5 +1,7 @@
 # Yukon shrincspl-us candidate
 
+The native implementation is in `src/yukon`. This directory holds what it is checked against.
+
 `images/` holds the three RV64IM program images (keygen, sign, verify) of the accepted
 [shrincspl-us](https://www.yukon.org/shrincspl-us) leaderboard candidate `M167_2832`:
 S = 2,803-byte signatures, 16-byte public keys, A = 16,098 program bytes.
@@ -18,6 +20,13 @@ To regenerate them (the script checks the sizes against the submission's `claim.
     git -C shrincs.golf checkout a7e549c3b23808ec4faad8eb1b9ebafe935dd874
     python3 yukon/extract_images.py shrincs.golf
 
-`src/yukon/rv64.rs` runs the images following the contract's machine model
-(`ShrincsGolf/Riscv.lean`, `ShrincsGolf/Programs.lean`). The contract proves security for an
-abstract random oracle; `src/yukon/mod.rs` instantiates it with SHA-256, which is our choice.
+`tests/reference/rv64.rs` runs the images following the contract's machine model
+(`ShrincsGolf/Riscv.lean`, `ShrincsGolf/Programs.lean`); `tests/yukon.rs` checks the native port
+against them.
+
+`src/yukon/tables.rs` (the BGS codeword weights) is generated from the same commit:
+
+    python3 yukon/extract_tables.py shrincs.golf
+
+The contract proves security for an abstract random oracle; `src/yukon` instantiates it with
+SHA-256, which is our choice.

@@ -44,7 +44,7 @@ jobs:
         run: rustup toolchain install && rustup show active-toolchain
       - name: Show CPU
         run: lscpu
-      - name: Test (Yukon interpreter round trip and cost ceilings)
+      - name: Test (Yukon native port against the candidate's programs)
         run: cargo test --release --locked
       - name: Run benchmarks
         env:

@@ -420,6 +420,7 @@ fn mul_div(f: Alu, a: u64, b: u64) -> u64 {
 
 /// Pre-decoded instruction.
 #[derive(Debug, Clone, Copy)]
+#[allow(clippy::enum_variant_names)]
 pub enum Op {
     Invalid,
     Lui {

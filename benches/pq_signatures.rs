@@ -43,7 +43,57 @@ struct Measured {
     security_bits: u32,
     budget: &'static str,
     budget_note: &'static str,
+    security: Security,
 }
+
+/// What the scheme's security proof shows, and what it assumes.
+struct Security {
+    /// Unforgeability notion proved.
+    notion: &'static str,
+    /// Model of the hash function in the proof.
+    model: &'static str,
+    /// Assumptions that must all hold (∧) or of which one must hold (∨).
+    assumptions: &'static str,
+    /// Footnote explaining the assumptions.
+    note: &'static str,
+}
+
+const MLDSA_SECURITY: Security = Security {
+    notion: "SUF-CMA",
+    model: "QROM",
+    assumptions: "MLWE ∧ MSIS ∧ SelfTargetMSIS",
+    note: "MLWE: the public key is indistinguishable from uniform. SelfTargetMSIS: finding a short vector whose image, hashed together with the message, \
+reproduces part of itself is hard; it gives EUF-CMA (Kiltz–Lyubashevsky–Schaffner 2018). MSIS (Module Short Integer Solution) adds strong unforgeability. \
+SHAKE-256 is the random oracle. The QROM reduction is not tight; the parameters are set from the best known attacks on MLWE and MSIS.",
+};
+
+const FALCON_SECURITY: Security = Security {
+    notion: "EUF-CMA",
+    model: "QROM",
+    assumptions: "NTRU ∧ NTRU-SIS",
+    note: "NTRU: the public key h = g/f mod q is indistinguishable from uniform. NTRU-SIS: finding short (s1, s2) with s1 + s2·h = c mod q is hard. \
+GPV hash-and-sign proof (Gentry–Peikert–Vaikuntanathan 2008; QROM by Boneh et al. 2011), with SHAKE-256 as the random oracle. \
+It also assumes the floating-point Gaussian sampler is close enough to the ideal one, an implementation property.",
+};
+
+const SLH_DSA_SECURITY: Security = Security {
+    notion: "EUF-CMA",
+    model: "QROM",
+    assumptions: "PRF ∧ PRF_msg ∧ ITSR ∧ SM-TCR ∧ SM-DSPR",
+    note: "Hülsing–Kudinov 2022. Only properties of SHA-256 are assumed: PRF (secret values from the seed), PRF_msg (the randomizer, HMAC-SHA-256), \
+ITSR (interleaved target subset resilience of the message hash, MGF1-SHA-256), and SM-TCR and SM-DSPR (single-function multi-target \
+target-collision resistance and decisional second-preimage resistance of the tweakable hash). For the \"simple\" instances in FIPS 205, \
+SM-TCR and SM-DSPR are shown in the QROM, modelling SHA-256 as a random oracle. No algebraic or lattice assumption.",
+};
+
+const YUKON_SECURITY: Security = Security {
+    notion: "SUF-CMA, ≤ 2^40 signatures",
+    model: "classical ROM",
+    assumptions: "H is a random oracle (here SHA-256)",
+    note: "Machine-checked Lean proof: any classical adversary making Q hash calls forges with probability at most Q/2^127, over the secret key \
+and a uniformly random H. Instantiating H with SHA-256 is a heuristic step, as for every random-oracle proof. There is no proof against \
+quantum adversaries (QROM). No algebraic or lattice assumption.",
+};
 
 const STATELESS_NOTE: &str = "Stateless: there is no hard per-key limit. NIST's security model for these schemes assumes up to 2^64 signatures per key.";
 const YUKON_BUDGET_NOTE: &str = "Stateless, but the candidate's security proof covers at most 2^40 signing requests per key (the challenge's LIFETIME).";
@@ -198,6 +248,7 @@ macro_rules! bench_mldsa {
             pk_bytes: kp.verification_key.as_ref().len(),
             budget: "stateless",
             budget_note: STATELESS_NOTE,
+            security: MLDSA_SECURITY,
         }
     }};
 }
@@ -266,6 +317,7 @@ fn bench_fndsa(name: &'static str, logn: u32, security_bits: u32, cfg: &Config) 
         pk_bytes: pk.len(),
         budget: "stateless",
         budget_note: STATELESS_NOTE,
+        security: FALCON_SECURITY,
     }
 }
 
@@ -329,6 +381,7 @@ fn bench_slh_dsa_sha2_128s(cfg: &Config) -> Measured {
         pk_bytes: vk.to_bytes().len(),
         budget: "2^64",
         budget_note: FIPS205_NOTE,
+        security: SLH_DSA_SECURITY,
     }
 }
 
@@ -409,11 +462,9 @@ fn rustc_version() -> String {
 }
 
 fn bench_yukon(cfg: &Config) -> Measured {
-    use pq_signature_bench::yukon::{self, Yukon};
-    let mut y = Yukon::new();
+    use pq_signature_bench::yukon;
     let sk = os_random::<{ yukon::SECRET_KEY_BYTES }>();
-    let (pk, _) = y.keygen(&sk);
-    let pk = pk.expect("Yukon keygen");
+    let pk = yukon::keygen(&sk);
 
     // Signing is deterministic; sign a fresh random 32-byte message each time
     // (drawn before the timer starts).
@@ -422,18 +473,18 @@ fn bench_yukon(cfg: &Config) -> Measured {
         cfg.warmups.min(2),
         |_| os_random::<{ yukon::MESSAGE_BYTES }>(),
         |m| {
-            black_box(y.sign(&sk, &m).0.expect("Yukon sign"));
+            black_box(yukon::sign(&sk, &m).expect("Yukon sign"));
         },
     );
     let msg = os_random::<{ yukon::MESSAGE_BYTES }>();
-    let sig = y.sign(&sk, &msg).0.expect("Yukon sign");
+    let sig = yukon::sign(&sk, &msg).expect("Yukon sign");
     let verify_stats = measure(
         cfg.iterations,
         cfg.warmups,
         |_| (),
         |()| {
             assert!(
-                y.verify(&msg, &pk, black_box(&sig)).0,
+                yukon::verify(&msg, &pk, black_box(&sig)),
                 "Yukon verify failed"
             );
         },
@@ -441,7 +492,7 @@ fn bench_yukon(cfg: &Config) -> Measured {
     let mut other = msg;
     other[0] ^= 1;
     assert!(
-        !y.verify(&other, &pk, &sig).0,
+        !yukon::verify(&other, &pk, &sig),
         "Yukon accepted a wrong message"
     );
 
@@ -459,9 +510,9 @@ fn bench_yukon(cfg: &Config) -> Measured {
         security_bits: yukon::SECURITY_BITS,
         implementation: "this repo (src/yukon)".into(),
         path_note: format!(
-            "The exact leaderboard candidate (M167_2832, shrincs.golf commit {}): its three RV64IM program images, \
-extracted verbatim and run by this repo's RISC-V interpreter. The candidate's proof assumes an abstract random oracle; \
-here H = SHA-256 ({sha}), our choice. Messages are 32 bytes, the challenge's fixed size.",
+            "The leaderboard candidate M167_2832 (shrincs.golf commit {}), ported to native Rust from its Lean specification \
+and tested to match the candidate's own RISC-V programs byte for byte. The candidate's proof assumes an abstract random \
+oracle; here H = SHA-256 ({sha}), our choice. Messages are 32 bytes, the challenge's fixed size.",
             &yukon::SOURCE_COMMIT[..7]
         ),
         sign: sign_stats,
@@ -470,6 +521,7 @@ here H = SHA-256 ({sha}), our choice. Messages are 32 bytes, the challenge's fix
         pk_bytes: pk.len(),
         budget: "2^40",
         budget_note: YUKON_BUDGET_NOTE,
+        security: YUKON_SECURITY,
     }
 }
 
@@ -551,6 +603,23 @@ Published cryptanalytic estimates for the lattice schemes are close to, and some
             commas(r.pk_bytes as u64),
             commas((r.sig_bytes + r.pk_bytes) as u64),
             r.budget,
+        ));
+    }
+
+    let rom = mark(
+        "ROM: the proof treats the hash function as a random oracle queried classically. QROM: as a random oracle that a quantum adversary \
+may query in superposition, which covers quantum attacks.",
+    );
+    out.push_str(&format!(
+        "\n### Security assumptions\n\nWhat each scheme's security proof assumes. All conjuncts (∧) must hold for the proof to apply; \
+none of these schemes is a combiner, where one of several (∨) would suffice.\n\n\
+| Scheme | Proven notion | Proof model{rom} | Assumptions that must hold |\n|---|---|---|---|\n"
+    ));
+    for r in rows {
+        let note = mark(r.security.note);
+        out.push_str(&format!(
+            "| {} | {} | {} | {}{note} |\n",
+            r.scheme, r.security.notion, r.security.model, r.security.assumptions
         ));
     }
 
