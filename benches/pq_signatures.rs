@@ -128,6 +128,7 @@ fn main() {
         bench_mldsa44(&cfg),
         bench_mldsa65(&cfg),
         bench_mldsa87(&cfg),
+        bench_shrincs(&cfg),
         bench_slh_dsa::<slh_dsa::Sha2_128s>(
             "SLH-DSA-SHA2-128s",
             16,
@@ -138,7 +139,6 @@ fn main() {
         bench_slh_dsa::<slh_dsa::Sha2_192s>("SLH-DSA-SHA2-192s", 24, 192, SLH_DSA_SECURITY, &cfg),
         bench_slh_dsa::<slh_dsa::Sha2_256s>("SLH-DSA-SHA2-256s", 32, 256, SLH_DSA_SECURITY, &cfg),
         bench_yukon(&cfg),
-        bench_shrincs(&cfg),
         bench_faest_128f(&cfg),
         bench_faest_128s(&cfg),
         bench_faest_192f(&cfg),
@@ -181,8 +181,8 @@ fn args() -> Config {
                 println!(
                     "Usage: cargo bench -- [--iterations N] [--slow-iterations N] [--warmups N] [--output PATH] [--no-color]\n\n\
                      --iterations       samples per operation for fast schemes (default 1000)\n\
-                     --slow-iterations  samples for SLH-DSA, Yukon and SHRINCS signing (default 20)\n\
-                     --warmups          untimed warmup calls per operation (default 20; 2 for SLH-DSA, Yukon and SHRINCS signing)\n\
+                     --slow-iterations  samples for SHRINCS, SLH-DSA and Yukon signing (default 20)\n\
+                     --warmups          untimed warmup calls per operation (default 20; 2 for SHRINCS, SLH-DSA and Yukon signing)\n\
                      --output           also write the Markdown report to PATH\n\
                      --no-color         plain numbers, without the green-to-red coloring"
                 );
@@ -873,7 +873,7 @@ fn report(rows: &[Measured], cfg: &Config) -> String {
     let mut out = String::new();
     out.push_str("## Post-quantum signature benchmark (Rust only)\n\n");
     out.push_str(&format!(
-        "`{}`, {}, `{}`, `-C target-cpu=native`, one thread. Mean of {} runs per operation ({} for SLH-DSA, Yukon and SHRINCS signing and for FAEST-s, {} for FAEST-f). \
+        "`{}`, {}, `{}`, `-C target-cpu=native`, one thread. Mean of {} runs per operation ({} for SHRINCS, SLH-DSA and Yukon signing and for FAEST-s, {} for FAEST-f). \
 Every scheme signs the same 64-byte message.\n\n",
         env::consts::ARCH,
         cpu_model(),
