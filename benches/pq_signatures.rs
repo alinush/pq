@@ -44,7 +44,6 @@ struct Measured {
     /// Classical security level claimed by the parameter set's designers, in bits.
     security_bits: u32,
     budget: &'static str,
-    budget_note: &'static str,
     security: Security,
 }
 
@@ -56,51 +55,31 @@ struct Security {
     model: &'static str,
     /// Assumptions that must all hold (∧) or of which one must hold (∨).
     assumptions: &'static str,
-    /// Footnote explaining the assumptions.
-    note: &'static str,
 }
 
 const MLDSA_SECURITY: Security = Security {
     notion: "SUF-CMA",
     model: "QROM",
     assumptions: "MLWE ∧ MSIS ∧ SelfTargetMSIS ∧ SHAKE-256 is a random oracle",
-    note: "MLWE: the public key is indistinguishable from uniform. SelfTargetMSIS: finding a short vector whose image, hashed together with the message, \
-reproduces part of itself is hard; it gives EUF-CMA (Kiltz–Lyubashevsky–Schaffner 2018). MSIS (Module Short Integer Solution) adds strong unforgeability. \
-SHAKE-256 is the random oracle. The QROM reduction is not tight; the parameters are set from the best known attacks on MLWE and MSIS.",
 };
 
 const FALCON_SECURITY: Security = Security {
     notion: "EUF-CMA",
     model: "QROM",
     assumptions: "NTRU ∧ NTRU-SIS ∧ SHAKE-256 is a random oracle",
-    note: "NTRU: the public key h = g/f mod q is indistinguishable from uniform. NTRU-SIS: finding short (s1, s2) with s1 + s2·h = c mod q is hard. \
-GPV hash-and-sign proof (Gentry–Peikert–Vaikuntanathan 2008; QROM by Boneh et al. 2011), with SHAKE-256 as the random oracle. \
-It also assumes the floating-point Gaussian sampler is close enough to the ideal one, an implementation property.",
 };
 
 const SLH_DSA_SECURITY: Security = Security {
     notion: "EUF-CMA, ≤ 2^64 signatures",
     model: "QROM",
     assumptions: "SHA-256 is a random oracle",
-    note: "SLH-DSA has no separate PRF: every primitive is SHA-256. PRF is SHA-256 over (PK.seed, ADRS, SK.seed), PRF_msg is HMAC-SHA-256, \
-H_msg is MGF1-SHA-256, and F, H, T_l are SHA-256 over (PK.seed, ADRS, input). The Hülsing–Kudinov 2022 proof splits security into \
-PRF ∧ PRF_msg ∧ ITSR ∧ SM-TCR ∧ SM-DSPR of these SHA-256-based functions; collision or second-preimage resistance alone would not \
-imply the PRF properties. For FIPS 205's \"simple\" instances, SM-TCR and SM-DSPR are proved only in the QROM, so the proof as a whole \
-rests on SHA-256 behaving as a random oracle. No algebraic or lattice assumption.",
 };
 
 const YUKON_SECURITY: Security = Security {
     notion: "SUF-CMA, ≤ 2^40 signatures",
     model: "classical ROM",
     assumptions: "SHA-256 is a random oracle",
-    note: "Machine-checked Lean proof: any classical adversary making Q hash calls forges with probability at most Q/2^127, over the secret key \
-and a uniformly random H. Instantiating H with SHA-256 is a heuristic step, as for every random-oracle proof. There is no proof against \
-quantum adversaries (QROM). No algebraic or lattice assumption.",
 };
-
-const STATELESS_NOTE: &str = "Stateless: there is no hard per-key limit. NIST's security model for these schemes assumes up to 2^64 signatures per key.";
-const YUKON_BUDGET_NOTE: &str = "Stateless, but M167_2832's security proof covers at most 2^40 signing requests per key (the shrincspl-us LIFETIME).";
-const FIPS205_NOTE: &str = "Stateless, but the FIPS 205 parameter sets are sized for at most 2^64 signatures per key; security degrades gradually beyond that.";
 
 struct Stats {
     /// Arithmetic mean latency in µs.
@@ -213,10 +192,14 @@ macro_rules! bench_mldsa {
             cfg.warmups,
             |_| os_random::<SIGNING_RANDOMNESS_SIZE>(),
             |r| {
-                black_box(sign(black_box(&kp.signing_key), MESSAGE, b"", r).expect(concat!($name, " sign")));
+                black_box(
+                    sign(black_box(&kp.signing_key), MESSAGE, b"", r)
+                        .expect(concat!($name, " sign")),
+                );
             },
         );
-        let signature = sign(&kp.signing_key, MESSAGE, b"", os_random()).expect(concat!($name, " sign"));
+        let signature =
+            sign(&kp.signing_key, MESSAGE, b"", os_random()).expect(concat!($name, " sign"));
         let verify_stats = measure(
             cfg.iterations,
             cfg.warmups,
@@ -245,15 +228,12 @@ macro_rules! bench_mldsa {
             scheme: $name,
             security_bits: $bits,
             implementation: format!("libcrux-ml-dsa {LIBCRUX_ML_DSA_VERSION}"),
-            path_note: format!(
-                "libcrux-ml-dsa path on this CPU: {path}. The fastest compiled-in backend is chosen at run time."
-            ),
+            path_note: format!("On this CPU: {path}."),
             sign: sign_stats,
             verify: verify_stats,
             sig_bytes: signature.as_ref().len(),
             pk_bytes: kp.verification_key.as_ref().len(),
             budget: "stateless",
-            budget_note: STATELESS_NOTE,
             security: MLDSA_SECURITY,
         }
     }};
@@ -316,13 +296,14 @@ fn bench_fndsa(name: &'static str, logn: u32, security_bits: u32, cfg: &Config) 
         scheme: name,
         security_bits,
         implementation: format!("fn-dsa {FN_DSA_VERSION}"),
-        path_note: format!("FN-DSA is the NIST name for Falcon. fn-dsa path on this CPU: {path}."),
+        path_note: format!(
+            "On this CPU: {path}. Signing time includes one OS RNG call (fn-dsa draws its seed inside `sign`)."
+        ),
         sign: sign_stats,
         verify: verify_stats,
         sig_bytes: sig.len(),
         pk_bytes: pk.len(),
         budget: "stateless",
-        budget_note: STATELESS_NOTE,
         security: FALCON_SECURITY,
     }
 }
@@ -378,15 +359,12 @@ fn bench_slh_dsa_sha2_128s(cfg: &Config) -> Measured {
         scheme: "SLH-DSA-SHA2-128s",
         security_bits: 128,
         implementation: format!("slh-dsa {SLH_DSA_VERSION}"),
-        path_note: format!(
-            "slh-dsa (RustCrypto) path on this CPU: {path}, via the `sha2` crate's run-time detection."
-        ),
+        path_note: format!("On this CPU: {path}."),
         sign: sign_stats,
         verify: verify_stats,
         sig_bytes: sig.to_bytes().len(),
         pk_bytes: vk.to_bytes().len(),
         budget: "2^64",
-        budget_note: FIPS205_NOTE,
         security: SLH_DSA_SECURITY,
     }
 }
@@ -517,9 +495,8 @@ fn bench_yukon(cfg: &Config) -> Measured {
         security_bits: yukon::SECURITY_BITS,
         implementation: "this repo (src/yukon)".into(),
         path_note: format!(
-            "M167_2832, the top entry of Yukon's shrincspl-us competition (shrincs.golf commit {}), ported to native Rust from its \
-Lean specification and tested to match its own RISC-V programs byte for byte. Its proof assumes an abstract random oracle; \
-here H = SHA-256 ({sha}), our choice. Signing uses a key with its top-layer tree cached (built once, untimed). M167_2832 signs 32 bytes; the 64-byte message is signed as SHA-256(message).",
+            "Native port of shrincspl-us entry M167_2832 (shrincs.golf {}). H = SHA-256 ({sha}). Signs SHA-256(message), \
+since M167_2832 signs 32 bytes. The key's top-layer tree is built once at key load, untimed.",
             &yukon::SOURCE_COMMIT[..7]
         ),
         sign: sign_stats,
@@ -527,7 +504,6 @@ here H = SHA-256 ({sha}), our choice. Signing uses a key with its top-layer tree
         sig_bytes: sig.len(),
         pk_bytes: pk.len(),
         budget: "2^40",
-        budget_note: YUKON_BUDGET_NOTE,
         security: YUKON_SECURITY,
     }
 }
@@ -621,14 +597,13 @@ fn report(rows: &[Measured], cfg: &Config) -> String {
     let mut out = String::new();
     out.push_str("## Post-quantum signature benchmark (Rust only)\n\n");
     out.push_str(&format!(
-        "- Architecture: `{}` / `{}`\n- CPU: {}\n- Compiler: `{}`, `cargo bench` profile (opt-level 3, fat LTO, 1 codegen unit), `-C target-cpu=native`\n- Samples: {} per operation ({} for SLH-DSA and Yukon signing), after {} untimed warmups (2 for SLH-DSA and Yukon signing); single thread; key generation is not timed\n\n",
+        "`{}`, {}, `{}`, `-C target-cpu=native`, one thread. Mean of {} runs per operation ({} for SLH-DSA and Yukon signing). \
+Every scheme signs the same 64-byte message.\n\n",
         env::consts::ARCH,
-        env::consts::OS,
         cpu_model(),
         rustc_version(),
         cfg.iterations,
         cfg.slow_iterations,
-        cfg.warmups,
     ));
 
     // Footnotes are numbered in order of first use; identical notes share a number.
@@ -641,16 +616,10 @@ fn report(rows: &[Measured], cfg: &Config) -> String {
         superscript(i + 1)
     };
 
-    let timing = mark(
-        "Timings are the average wall-clock latency of single calls on this machine; compare only runs with the same CPU, compiler and crate versions. \
-Signing randomness for ML-DSA and SLH-DSA (hedged) is drawn before the timer starts; fn-dsa draws its seed from the OS RNG inside `sign`, so one `getrandom` call is included in its signing time.",
-    );
-    out.push_str(&format!("### Results{timing}\n\n"));
     let bits = mark(
-        "Claimed classical security in bits: the level each parameter set is designed to match (128, 192 or 256 bits, like AES key search). \
-Published cryptanalytic estimates for the lattice schemes are close to, and sometimes slightly below, these targets.",
+        "The level each parameter set targets; for Yukon, the bound shrincspl-us requires entries to prove.",
     );
-    out.push_str(&format!("| Scheme | Security (bits){bits} | Rust implementation | Sign avg (µs) | Verify avg (µs) | Signature (B) | Public key (B) | Sig + PK (B) | Max signatures/key |\n"));
+    out.push_str(&format!("| Scheme | Security (bits){bits} | Implementation | Sign (µs) | Verify (µs) | Sig (B) | PK (B) | Sig + PK (B) | Max sigs/key |\n"));
     out.push_str("|---|---:|---|---:|---:|---:|---:|---:|---|\n");
     // Per-column badness: higher security and more signatures per key are better; for
     // everything else, smaller is better.
@@ -686,7 +655,7 @@ Published cryptanalytic estimates for the lattice schemes are close to, and some
         max_sigs,
     ];
     for (i, r) in rows.iter().enumerate() {
-        let (path, budget) = (mark(&r.path_note), mark(r.budget_note));
+        let path = mark(&r.path_note);
         let cells = [
             r.security_bits.to_string(),
             us(r.sign.mean),
@@ -702,29 +671,25 @@ Published cryptanalytic estimates for the lattice schemes are close to, and some
             .map(|(t, b)| paint(t, b[i], cfg.color))
             .collect();
         out.push_str(&format!(
-            "| {} | {} | {}{path} | {} | {} | {} | {} | {} | {}{budget} |\n",
+            "| {} | {} | {}{path} | {} | {} | {} | {} | {} | {} |\n",
             r.scheme, c[0], r.implementation, c[1], c[2], c[3], c[4], c[5], c[6],
         ));
     }
 
     let rom = mark(
-        "ROM: the proof treats the hash function as a random oracle queried classically. QROM: as a random oracle that a quantum adversary \
-may query in superposition, which covers quantum attacks.",
+        "ROM: random oracle, classical queries. QROM: queries in quantum superposition too, so quantum attacks are covered.",
     );
     out.push_str(&format!(
-        "\n### Security assumptions\n\nWhat each scheme's security proof assumes. All conjuncts (∧) must hold for the proof to apply; \
-none of these schemes is a combiner, where one of several (∨) would suffice.\n\n\
-| Scheme | Proven notion | Proof model{rom} | Assumptions that must hold |\n|---|---|---|---|\n"
+        "\n### Security assumptions\n\n| Scheme | Proven notion | Proof model{rom} | Assumptions (all must hold) |\n|---|---|---|---|\n"
     ));
     for r in rows {
-        let note = mark(r.security.note);
         out.push_str(&format!(
-            "| {} | {} | {} | {}{note} |\n",
+            "| {} | {} | {} | {} |\n",
             r.scheme, r.security.notion, r.security.model, r.security.assumptions
         ));
     }
 
-    out.push_str("\nNotes:\n\n");
+    out.push('\n');
     for (i, n) in notes.iter().enumerate() {
         out.push_str(&format!("{}. {n}\n", i + 1));
     }
