@@ -22,9 +22,11 @@ Single-threaded; reports the mean. Key generation is not timed.
 
 ## Yukon shrincspl-us
 
-[shrincspl-us](https://www.yukon.org/shrincspl-us) is Yukon's competition for the smallest stateless hash-based signature; its [rules](https://github.com/Layr-Labs/shrincs.golf/blob/main/RULES.md) fix the message and key sizes and a cost model for hashing. `src/yukon` is a native Rust port of the current top entry, `M167_2832` (S = 2,803 B), from its Lean specification (`Scheme.lean` in [shrincs.golf](https://github.com/Layr-Labs/shrincs.golf) `a7e549c`). `cargo test --release` checks that it matches `M167_2832`'s own RISC-V programs (`yukon/images`, run by an interpreter in `tests/reference`) byte for byte: same keys, signatures, verdicts and hash queries.
+[shrincspl-us](https://www.yukon.org/shrincspl-us) is Yukon's competition for the smallest stateless hash-based signature; its [rules](https://github.com/Layr-Labs/shrincs.golf/blob/main/RULES.md) fix the message and key sizes and a cost model for hashing. `src/yukon` is a native Rust port of the current top entry, `M167_2832` (with 2,803 byte signatures), from its Lean specification (`Scheme.lean` in [shrincs.golf](https://github.com/Layr-Labs/shrincs.golf) `a7e549c`).
 
-`M167_2832` does not fix a hash function: its programs call an abstract `HASH`, which its proof models as a random oracle. We instantiate it with SHA-256. Standard SHA-256 padding makes each 64-byte input cost 2 compressions, where the competition's cost model counts 1.
+`cargo test --release` checks that it matches `M167_2832`'s own RISC-V programs (`yukon/images`, run by an interpreter in `tests/reference`) byte for byte: same keys, signatures, verdicts and hash queries.
+
+`M167_2832` does not fix a hash function: its programs call an abstract `HASH`, which its proof models as a random oracle. We instantiate it with SHA-256. Each of Yukon's hash inputs is exactly 64 bytes, so SHA-256 padding adds a second compression. SLH-DSA's typical hash call costs 1: its first block (the padded public seed) is precomputed once, and the rest fits in one block with padding. That is the main reason Yukon verifies slower than SLH-DSA.
 
 Yukon signs 32-byte messages (fixed by the competition rules); the other schemes sign a 39-byte message.
 
