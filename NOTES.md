@@ -7,7 +7,7 @@ Details behind the README.
 - **Timing:** each operation is timed alone with `std::time::Instant`, on one thread. The report gives the mean. Key generation is not timed.
 - **Samples:** 1,000 per operation by default; 20 for SLH-DSA and Yukon signing (`--slow-iterations`), after up to 20 untimed warmups (2 for the slow ones).
 - **Build:** `cargo bench` profile with `opt-level = 3`, fat LTO, one codegen unit, and `-C target-cpu=native` (`.cargo/config.toml`). Crate versions are pinned with `=`, `Cargo.lock` is committed, and `rust-toolchain.toml` pins rustc.
-- **Message:** a fixed 39-byte message with an empty context string; FN-DSA uses `DOMAIN_NONE` with raw hashing (`HASH_ID_RAW`). Yukon signs 32-byte messages, the challenge's fixed size.
+- **Message:** a fixed 39-byte message with an empty context string; FN-DSA uses `DOMAIN_NONE` with raw hashing (`HASH_ID_RAW`). Yukon signs 32-byte messages, fixed by the shrincspl-us rules.
 - **Randomness:** ML-DSA (hedged) and SLH-DSA (hedged, FIPS 205 `opt_rand`) take signing randomness as an argument, drawn before the timer starts. `fn-dsa` reads its seed from the OS RNG inside `sign`, so one `getrandom` call is included in its signing time.
 - **Checks:** every run verifies each scheme's own signature and checks it rejects a signature over a different message.
 - **Not measured:** key generation, memory use, batching, multi-core throughput.
@@ -21,7 +21,7 @@ Details behind the README.
 
 ## Yukon shrincspl-us
 
-The challenge defines a scheme as three RV64IM programs (keygen, sign, verify) with Lean proofs of security and cost. The accepted candidate `M167_2832` (shrincs.golf commit `a7e549c`) also ships a Lean functional specification, `Scheme.lean` (`keygenIdeal`, `signIdeal`, `verifyIdeal`), which its programs are proved to refine. `src/yukon` ports it:
+The shrincspl-us competition defines an entry as three RV64IM programs (keygen, sign, verify) with Lean proofs of security and cost. The accepted candidate `M167_2832` (shrincs.golf commit `a7e549c`) also ships a Lean functional specification, `Scheme.lean` (`keygenIdeal`, `signIdeal`, `verifyIdeal`), which its programs are proved to refine. `src/yukon` ports it:
 
 - `wire.rs`: 129-bit nodes, the oracle, and the byte layout of every hash input (`Params.lean`, `Wire.lean`).
 - `sha256x.rs`: SHA-256 compression of up to 4 independent blocks at once (ARMv8 SHA2 or SHA-NI intrinsics, detected at run time), checked against `sha2`.
@@ -39,7 +39,7 @@ The challenge defines a scheme as three RV64IM programs (keygen, sign, verify) w
 - for 3 keys and messages, wrong messages and keys, about 270 signatures with flipped bits, and 64 random byte strings;
 - the cost figures: keygen 394,955 compressions, verification 2,299 (the ceiling for S = 2,803), at most 560,600 cycles for the programs.
 
-**Hash.** The proof is for an abstract random oracle `H` from 64·k bytes to 32 bytes. We use standard SHA-256, so each 64-byte input costs 2 compressions where the challenge's cost model counts 1. A one-compression instantiation (SHA-256's compression function without padding) would roughly halve the time but is not FIPS SHA-256 and is a stronger heuristic.
+**Hash.** The proof is for an abstract random oracle `H` from 64·k bytes to 32 bytes. We use standard SHA-256, so each 64-byte input costs 2 compressions where the competition's cost model counts 1. A one-compression instantiation (SHA-256's compression function without padding) would roughly halve the time but is not FIPS SHA-256 and is a stronger heuristic.
 
 **Performance.** Time is almost all SHA-256: signing makes about 3.7M calls (7.5M compressions), verification about 2,280 (about 4,600 compressions). One compression takes about 33 ns on the ARM64 VM because each round depends on the previous one; independent compressions overlap in the CPU's SHA execution pipeline, reaching about 22 ns each. So `run_chains` in `scheme.rs` advances independent chains in lockstep and hashes their steps together: the 22 WOTS+C chains of a leaf, the guard chains at one level of a BGS owner tree, and the ~47 BGS guard chains that verification can compute from the signature up front. Hash queries, and so results, are unchanged. What remains in verification is mostly ~350 BGS hashes that depend on each other, and SHA throughput. The `slh-dsa` crate does not overlap independent hashes, so it has the same room to improve.
 

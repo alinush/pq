@@ -22,11 +22,11 @@ Single-threaded; reports the mean. Key generation is not timed.
 
 ## Yukon shrincspl-us
 
-`src/yukon` is a native Rust port of the accepted [shrincspl-us](https://www.yukon.org/shrincspl-us) candidate `M167_2832` (S = 2,803 B), from its Lean specification (`Scheme.lean` in [shrincs.golf](https://github.com/Layr-Labs/shrincs.golf) `a7e549c`). `cargo test --release` checks that it matches the candidate's own RISC-V programs (`yukon/images`, run by an interpreter in `tests/reference`) byte for byte: same keys, signatures, verdicts and hash queries.
+[shrincspl-us](https://www.yukon.org/shrincspl-us) is Yukon's competition for the smallest stateless hash-based signature; its [rules](https://github.com/Layr-Labs/shrincs.golf/blob/main/RULES.md) fix the message and key sizes and a cost model for hashing. `src/yukon` is a native Rust port of the current top entry, `M167_2832` (S = 2,803 B), from its Lean specification (`Scheme.lean` in [shrincs.golf](https://github.com/Layr-Labs/shrincs.golf) `a7e549c`). `cargo test --release` checks that it matches the candidate's own RISC-V programs (`yukon/images`, run by an interpreter in `tests/reference`) byte for byte: same keys, signatures, verdicts and hash queries.
 
-The candidate does not fix a hash function: its programs call an abstract `HASH`, which its proof models as a random oracle. We instantiate it with SHA-256. Standard SHA-256 padding makes each 64-byte input cost 2 compressions, where the challenge's cost model counts 1.
+The candidate does not fix a hash function: its programs call an abstract `HASH`, which its proof models as a random oracle. We instantiate it with SHA-256. Standard SHA-256 padding makes each 64-byte input cost 2 compressions, where the competition's cost model counts 1.
 
-Yukon signs 32-byte messages (the challenge's fixed size); the other schemes sign a 39-byte message.
+Yukon signs 32-byte messages (fixed by the competition rules); the other schemes sign a 39-byte message.
 
 ## Sample run
 
