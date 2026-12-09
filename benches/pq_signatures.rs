@@ -652,15 +652,29 @@ Published cryptanalytic estimates for the lattice schemes are close to, and some
     out.push_str(&format!("| Scheme | Security (bits){bits} | Rust implementation | Sign avg (µs) | Verify avg (µs) | Signature (B) | Public key (B) | Sig + PK (B) | Max signatures/key |\n"));
     out.push_str("|---|---:|---|---:|---:|---:|---:|---:|---|\n");
     // Per-column badness: higher security and more signatures per key are better; for
-    // everything else, smaller is better. Stateless schemes count as 2^64, NIST's model.
+    // everything else, smaller is better.
     let col = |f: &dyn Fn(&Measured) -> f64, lower: bool, log: bool| {
         badness(&rows.iter().map(f).collect::<Vec<_>>(), lower, log)
     };
-    let max_sigs_log2 = |r: &Measured| {
-        r.budget
-            .strip_prefix("2^")
-            .map_or(64.0, |e| e.parse().unwrap())
-    };
+    // Max signatures/key: no limit (stateless) is green; capped schemes go from yellow
+    // (largest cap) to red (smallest).
+    let caps: Vec<f64> = rows
+        .iter()
+        .filter_map(|r| r.budget.strip_prefix("2^"))
+        .map(|e| e.parse().unwrap())
+        .collect();
+    let cap_badness = badness(&caps, false, false);
+    let mut next_cap = cap_badness.iter();
+    let max_sigs: Vec<f64> = rows
+        .iter()
+        .map(|r| {
+            if r.budget.starts_with("2^") {
+                0.5 + 0.5 * next_cap.next().unwrap()
+            } else {
+                0.0
+            }
+        })
+        .collect();
     let cols = [
         col(&|r| r.security_bits as f64, false, false),
         col(&|r| r.sign.mean, true, true),
@@ -668,7 +682,7 @@ Published cryptanalytic estimates for the lattice schemes are close to, and some
         col(&|r| r.sig_bytes as f64, true, true),
         col(&|r| r.pk_bytes as f64, true, true),
         col(&|r| (r.sig_bytes + r.pk_bytes) as f64, true, true),
-        col(&max_sigs_log2, false, false),
+        max_sigs,
     ];
     for (i, r) in rows.iter().enumerate() {
         let (path, budget) = (mark(&r.path_note), mark(r.budget_note));
