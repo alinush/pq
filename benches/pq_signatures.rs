@@ -77,7 +77,7 @@ It also assumes the floating-point Gaussian sampler is close enough to the ideal
 };
 
 const SLH_DSA_SECURITY: Security = Security {
-    notion: "EUF-CMA",
+    notion: "EUF-CMA, ≤ 2^64 signatures",
     model: "QROM",
     assumptions: "SHA-256 is a random oracle",
     note: "SLH-DSA has no separate PRF: every primitive is SHA-256. PRF is SHA-256 over (PK.seed, ADRS, SK.seed), PRF_msg is HMAC-SHA-256, \

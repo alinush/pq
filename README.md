@@ -112,7 +112,7 @@ What each scheme's security proof assumes. All conjuncts (∧) must hold for the
 |---|---|---|---|
 | ML-DSA-44, ML-DSA-65 | SUF-CMA | QROM | MLWE ∧ MSIS ∧ SelfTargetMSIS ∧ SHAKE-256 is a random oracle² |
 | Falcon-512, Falcon-1024 | EUF-CMA | QROM | NTRU ∧ NTRU-SIS ∧ SHAKE-256 is a random oracle³ |
-| SLH-DSA-SHA2-128s | EUF-CMA | QROM | SHA-256 is a random oracle⁴ |
+| SLH-DSA-SHA2-128s | EUF-CMA, ≤ 2^64 signatures | QROM | SHA-256 is a random oracle⁴ |
 | Yukon shrincspl-us | SUF-CMA, ≤ 2^40 signatures | classical ROM | SHA-256 is a random oracle⁵ |
 
 1. ROM: the proof treats the hash function as a random oracle queried classically. QROM: as a random oracle that a quantum adversary may query in superposition, which covers quantum attacks.
