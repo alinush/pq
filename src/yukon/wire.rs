@@ -538,17 +538,7 @@ impl<O: Oracle> Hasher<'_, O> {
     /// `wireHMsg`: message digest under the 95-bit randomizer `r`.
     #[inline]
     pub fn h_msg(&mut self, r: u128, msg: &[u64; 4]) -> Ans {
-        let w = [
-            TAG_H_MSG,
-            r as u64,
-            ((r >> 64) as u64) & 0x7fff_ffff,
-            msg[0],
-            msg[1],
-            msg[2],
-            msg[3],
-            0,
-        ];
-        self.h1(&w)
+        words(&self.oracle.hash(&h_msg_input(r, msg)))
     }
 
     /// `wireHWots`: WOTS+C digest of the child root `(l, r)` under counter `ctr`.
@@ -562,23 +552,56 @@ impl<O: Oracle> Hasher<'_, O> {
         l: Node,
         r: Node,
     ) -> Ans {
-        let w = [
-            TAG_H_WOTS
-                | (layer as u64 % 16) << 8
-                | (leaf as u64 % 4096) << 12
-                | (ctr % (1 << 24)) << 24
-                | (l.hi as u64) << 48
-                | (r.hi as u64) << 49,
-            tree,
-            l.lo as u64,
-            (l.lo >> 64) as u64,
-            r.lo as u64,
-            (r.lo >> 64) as u64,
-            0,
-            0,
-        ];
-        self.h1(&w)
+        words(
+            &self
+                .oracle
+                .hash(&h_wots_input(layer, tree, leaf, ctr, l, r)),
+        )
     }
+}
+
+/// Input of `wireHMsg`.
+#[inline]
+pub(crate) fn h_msg_input(r: u128, msg: &[u64; 4]) -> [u8; 64] {
+    let w = [
+        TAG_H_MSG,
+        r as u64,
+        ((r >> 64) as u64) & 0x7fff_ffff,
+        msg[0],
+        msg[1],
+        msg[2],
+        msg[3],
+        0,
+    ];
+    bytes::<64, 8>(&w)
+}
+
+/// Input of `wireHWots`.
+#[inline]
+pub(crate) fn h_wots_input(
+    layer: usize,
+    tree: u64,
+    leaf: usize,
+    ctr: u64,
+    l: Node,
+    r: Node,
+) -> [u8; 64] {
+    let w = [
+        TAG_H_WOTS
+            | (layer as u64 % 16) << 8
+            | (leaf as u64 % 4096) << 12
+            | (ctr % (1 << 24)) << 24
+            | (l.hi as u64) << 48
+            | (r.hi as u64) << 49,
+        tree,
+        l.lo as u64,
+        (l.lo >> 64) as u64,
+        r.lo as u64,
+        (r.lo >> 64) as u64,
+        0,
+        0,
+    ];
+    bytes::<64, 8>(&w)
 }
 
 #[cfg(test)]

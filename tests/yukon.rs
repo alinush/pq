@@ -54,6 +54,48 @@ fn assert_same_queries(native: &[Vec<u8>], reference: &[Vec<u8>]) {
     }
 }
 
+/// Signing searches hash `H_msg` trials and `H_wots` counters in batches, so the native run
+/// may make a few extra search queries past each hit (tags 3 and 4); every query the
+/// reference makes must still appear.
+fn assert_queries_with_search_extras(native: &[Vec<u8>], reference: &[Vec<u8>]) {
+    let mut extra = native.to_vec();
+    extra.sort_unstable();
+    let mut missing = Vec::new();
+    let mut b = reference.to_vec();
+    b.sort_unstable();
+    // Multiset difference native - reference.
+    let mut i = 0;
+    let mut rest = Vec::new();
+    for q in &extra {
+        while i < b.len() && b[i] < *q {
+            missing.push(b[i].clone());
+            i += 1;
+        }
+        if i < b.len() && b[i] == *q {
+            i += 1;
+        } else {
+            rest.push(q.clone());
+        }
+    }
+    missing.extend_from_slice(&b[i..]);
+    assert!(
+        missing.is_empty(),
+        "{} reference queries missing, e.g. {:02x?}",
+        missing.len(),
+        &missing[..1]
+    );
+    assert!(
+        rest.iter()
+            .all(|q| q.len() == 64 && (q[0] == 3 || q[0] == 4)),
+        "unexpected extra query"
+    );
+    assert!(
+        rest.len() <= 3 * (1 + 4 * 26),
+        "{} extra search queries",
+        rest.len()
+    );
+}
+
 fn blocks(trace: &[Vec<u8>]) -> u64 {
     trace.iter().map(|q| q.len() as u64 / 64).sum()
 }
@@ -75,9 +117,15 @@ fn check_sign(sk: &[u8; 32], msg: &[u8; 32]) -> Box<yukon::Signature> {
     let sig = yukon::sign_with(&mut native, sk, msg);
     let mut r = reference::Yukon::with_oracle(Trace::default());
     let (rsig, _) = r.sign(sk, msg);
-    assert_same_queries(&native.0, &r.oracle().0);
+    assert_queries_with_search_extras(&native.0, &r.oracle().0);
     assert_eq!(
         sig.as_deref().map(|s| &s[..]),
+        rsig.as_deref().map(|s| &s[..])
+    );
+    // The cached-tree signer gives the same signature.
+    let key = yukon::SigningKey::new(sk);
+    assert_eq!(
+        key.sign(msg).as_deref().map(|s| &s[..]),
         rsig.as_deref().map(|s| &s[..])
     );
     sig.expect("signing failed")

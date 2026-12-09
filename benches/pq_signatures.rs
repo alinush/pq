@@ -469,8 +469,10 @@ fn rustc_version() -> String {
 
 fn bench_yukon(cfg: &Config) -> Measured {
     use pq_signature_bench::yukon;
-    let sk = os_random::<{ yukon::SECRET_KEY_BYTES }>();
-    let pk = yukon::keygen(&sk);
+    // `SigningKey` builds the key's top-layer tree once (untimed, like key generation),
+    // so each signature skips it; the signatures are the same as `yukon::sign`'s.
+    let key = yukon::SigningKey::new(&os_random::<{ yukon::SECRET_KEY_BYTES }>());
+    let pk = key.public_key();
 
     // Messages of any length are signed as SHA-256(message) (`sign_bytes`), so Yukon signs
     // the same 64-byte message as the other schemes. Signing is deterministic and its time
@@ -481,10 +483,10 @@ fn bench_yukon(cfg: &Config) -> Measured {
         cfg.warmups.min(2),
         |_| os_random::<{ MESSAGE.len() }>(),
         |m| {
-            black_box(yukon::sign_bytes(&sk, &m).expect("Yukon sign"));
+            black_box(key.sign_bytes(&m).expect("Yukon sign"));
         },
     );
-    let sig = yukon::sign_bytes(&sk, MESSAGE).expect("Yukon sign");
+    let sig = key.sign_bytes(MESSAGE).expect("Yukon sign");
     let verify_stats = measure(
         cfg.iterations,
         cfg.warmups,
@@ -517,7 +519,7 @@ fn bench_yukon(cfg: &Config) -> Measured {
         path_note: format!(
             "M167_2832, the top entry of Yukon's shrincspl-us competition (shrincs.golf commit {}), ported to native Rust from its \
 Lean specification and tested to match its own RISC-V programs byte for byte. Its proof assumes an abstract random oracle; \
-here H = SHA-256 ({sha}), our choice. M167_2832 signs 32 bytes; the 64-byte message is signed as SHA-256(message).",
+here H = SHA-256 ({sha}), our choice. Signing uses a key with its top-layer tree cached (built once, untimed). M167_2832 signs 32 bytes; the 64-byte message is signed as SHA-256(message).",
             &yukon::SOURCE_COMMIT[..7]
         ),
         sign: sign_stats,

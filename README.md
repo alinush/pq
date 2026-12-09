@@ -37,12 +37,12 @@ ARM64 Linux VM on Apple silicon. CI runs it on GitHub's x86-64 and ARM64 runners
 
 | Scheme | Security (bits) | Sign (µs) | Verify (µs) | Sig (B) | PK (B) | Sig + PK (B) | Max sigs/key |
 |---|---:|---:|---:|---:|---:|---:|---|
-| ML-DSA-44 | $\color{#cf242e}{\text{128}}$ | $\color{#2da44e}{\text{112.3}}$ | $\color{#7ea53e}{\text{26.0}}$ | $\color{#d4a12c}{\text{2,420}}$ | $\color{#d0382e}{\text{1,312}}$ | $\color{#d49d2c}{\text{3,732}}$ | $\color{#2da44e}{\text{stateless}}$ |
-| ML-DSA-65 | $\color{#d3a72c}{\text{192}}$ | $\color{#40a44a}{\text{171.6}}$ | $\color{#cba72e}{\text{42.8}}$ | $\color{#d37f2d}{\text{3,309}}$ | $\color{#cf222e}{\text{1,952}}$ | $\color{#d2652d}{\text{5,261}}$ | $\color{#2da44e}{\text{stateless}}$ |
-| Falcon-512 | $\color{#cf242e}{\text{128}}$ | $\color{#38a44c}{\text{142.9}}$ | $\color{#2da44e}{\text{15.5}}$ | $\color{#2da44e}{\text{666}}$ | $\color{#d14d2d}{\text{897}}$ | $\color{#2da44e}{\text{1,563}}$ | $\color{#2da44e}{\text{stateless}}$ |
-| Falcon-1024 | $\color{#2da44e}{\text{256}}$ | $\color{#57a545}{\text{287.0}}$ | $\color{#9ba638}{\text{31.4}}$ | $\color{#85a63c}{\text{1,280}}$ | $\color{#cf272e}{\text{1,793}}$ | $\color{#b8a732}{\text{3,073}}$ | $\color{#2da44e}{\text{stateless}}$ |
-| SLH-DSA-SHA2-128s | $\color{#cf242e}{\text{128}}$ | $\color{#d03e2e}{\text{85,160}}$ | $\color{#d1562d}{\text{87.0}}$ | $\color{#cf222e}{\text{7,856}}$ | $\color{#5da544}{\text{32}}$ | $\color{#cf222e}{\text{7,888}}$ | $\color{#d4a72c}{2^{64}}$ |
-| Yukon shrincspl-us | $\color{#cf222e}{\text{127}}$ | $\color{#cf222e}{\text{185,273}}$ | $\color{#cf222e}{\text{132.2}}$ | $\color{#d3912c}{\text{2,803}}$ | $\color{#2da44e}{\text{16}}$ | $\color{#a7a635}{\text{2,819}}$ | $\color{#cf222e}{2^{40}}$ |
+| ML-DSA-44 | $\color{#cf242e}{\text{128}}$ | $\color{#2da44e}{\text{106.6}}$ | $\color{#72a540}{\text{26.0}}$ | $\color{#d4a12c}{\text{2,420}}$ | $\color{#d0382e}{\text{1,312}}$ | $\color{#d49d2c}{\text{3,732}}$ | $\color{#2da44e}{\text{stateless}}$ |
+| ML-DSA-65 | $\color{#d3a72c}{\text{192}}$ | $\color{#43a44a}{\text{172.4}}$ | $\color{#c3a730}{\text{42.7}}$ | $\color{#d37f2d}{\text{3,309}}$ | $\color{#cf222e}{\text{1,952}}$ | $\color{#d2652d}{\text{5,261}}$ | $\color{#2da44e}{\text{stateless}}$ |
+| Falcon-512 | $\color{#cf242e}{\text{128}}$ | $\color{#3ca44b}{\text{149.1}}$ | $\color{#2da44e}{\text{17.0}}$ | $\color{#2da44e}{\text{666}}$ | $\color{#d14d2d}{\text{897}}$ | $\color{#2da44e}{\text{1,563}}$ | $\color{#2da44e}{\text{stateless}}$ |
+| Falcon-1024 | $\color{#2da44e}{\text{256}}$ | $\color{#58a545}{\text{277.8}}$ | $\color{#8fa63a}{\text{31.0}}$ | $\color{#85a63c}{\text{1,280}}$ | $\color{#cf272e}{\text{1,793}}$ | $\color{#b8a732}{\text{3,073}}$ | $\color{#2da44e}{\text{stateless}}$ |
+| SLH-DSA-SHA2-128s | $\color{#cf242e}{\text{128}}$ | $\color{#d03b2e}{\text{85,326}}$ | $\color{#d1632d}{\text{79.9}}$ | $\color{#cf222e}{\text{7,856}}$ | $\color{#5da544}{\text{32}}$ | $\color{#cf222e}{\text{7,888}}$ | $\color{#d4a72c}{2^{64}}$ |
+| Yukon shrincspl-us | $\color{#cf222e}{\text{127}}$ | $\color{#cf222e}{\text{169,158}}$ | $\color{#cf222e}{\text{132.0}}$ | $\color{#d3912c}{\text{2,803}}$ | $\color{#2da44e}{\text{16}}$ | $\color{#a7a635}{\text{2,819}}$ | $\color{#cf222e}{2^{40}}$ |
 
 ## Security assumptions
 

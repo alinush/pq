@@ -52,6 +52,9 @@ fn bgs_guard_chain<O: Oracle>(
     nd
 }
 
+/// Search tries hashed together (`H_msg` trials, `H_wots` counters).
+const SEARCH_BATCH: usize = 4;
+
 /// Most chains advanced together: the 47 independent guard chains of BGS verification.
 const MAX_JOBS: usize = 48;
 
@@ -338,26 +341,38 @@ impl<O: Oracle> Signer<'_, O> {
         let t = HT_CARRY_T[ly];
         let (a0_rem, target) = (auth0.lo / t, auth0.lo % t);
 
-        // `WotsSkip.searchLoopSkip` with `decodeHWotsTarget` and `skipOK`.
+        // `WotsSkip.searchLoopSkip` with `decodeHWotsTarget` and `skipOK`. Counters are
+        // hashed SEARCH_BATCH at a time and examined in order, so the outcome is the same;
+        // up to SEARCH_BATCH - 1 answers past the result are computed and discarded.
         let mut budget = SKIP_K;
         let mut found = None;
-        for ctr in 0..HT_MAX_CTR[ly] {
-            let a = self.h.h_wots(ly, tree, lf, ctr, cur.0, cur.1);
-            let Some((rank, carry)) = h_wots_carry(ly, &a) else {
-                continue;
-            };
-            if carry != target {
-                continue;
+        let mut ctr = 0;
+        'search: while ctr < HT_MAX_CTR[ly] {
+            let k = (HT_MAX_CTR[ly] - ctr).min(SEARCH_BATCH as u64) as usize;
+            let mut inputs = [[0u8; 64]; SEARCH_BATCH];
+            for (i, input) in inputs.iter_mut().enumerate().take(k) {
+                *input = h_wots_input(ly, tree, lf, ctr + i as u64, cur.0, cur.1);
             }
-            let digits = wots_code(ly).unrank(rank);
-            if skip_ok(ly, &digits) {
-                found = Some((ctr, digits));
-                break;
+            let mut out = [[0u8; 32]; SEARCH_BATCH];
+            self.h.batch(&inputs[..k], &mut out[..k]);
+            for (i, o) in out[..k].iter().enumerate() {
+                let Some((rank, carry)) = h_wots_carry(ly, &words(o)) else {
+                    continue;
+                };
+                if carry != target {
+                    continue;
+                }
+                let digits = wots_code(ly).unrank(rank);
+                if skip_ok(ly, &digits) {
+                    found = Some((ctr + i as u64, digits));
+                    break 'search;
+                }
+                if budget == 0 {
+                    return None;
+                }
+                budget -= 1;
             }
-            if budget == 0 {
-                return None;
-            }
-            budget -= 1;
+            ctr += k as u64;
         }
         let (ctr, digits) = found?;
 
@@ -662,71 +677,88 @@ struct BgsSig {
     merkle: [Node; 4],
 }
 
-/// `keygenIdeal`: the low 128 bits of the layer-3 root.
-pub(crate) fn keygen<O: Oracle>(
-    oracle: &mut O,
-    sk: &[u8; SECRET_KEY_BYTES],
-) -> [u8; PUBLIC_KEY_BYTES] {
-    let mut s = Signer {
+/// A secret key with its layer-3 tree built: the part of signing that depends only on the key.
+pub(crate) struct ExpandedKey {
+    sk_prf: u128,
+    sk_seed: u128,
+    heap: L3Heap,
+}
+
+/// `buildL3HeapM` for `sk`, done once per key instead of once per signature.
+pub(crate) fn expand<O: Oracle>(oracle: &mut O, sk: &[u8; SECRET_KEY_BYTES]) -> ExpandedKey {
+    let (sk_prf, sk_seed) = split_sk(sk);
+    let heap = Signer {
         h: Hasher { oracle },
-        sk_seed: split_sk(sk).1,
-    };
-    let heap = s.build_l3_heap();
-    let root = s.h.ht_node(
-        ht_node_extra(3, 8),
-        3,
-        0,
-        0,
-        8,
-        heap.levels[8][0],
-        heap.levels[8][1],
-    );
+        sk_seed,
+    }
+    .build_l3_heap();
+    ExpandedKey {
+        sk_prf,
+        sk_seed,
+        heap,
+    }
+}
+
+/// `keygenIdeal`: the low 128 bits of the layer-3 root.
+pub(crate) fn public_key<O: Oracle>(oracle: &mut O, key: &ExpandedKey) -> [u8; PUBLIC_KEY_BYTES] {
+    let top = &key.heap.levels[8];
+    let root = Hasher { oracle }.ht_node(ht_node_extra(3, 8), 3, 0, 0, 8, top[0], top[1]);
     lo128(&root).to_le_bytes()
 }
 
-/// `signIdeal`: the memoized, capped signing loop (`signTryLoopMemo`).
+/// `signIdeal`: the memoized, capped signing loop (`signTryLoopMemo`), given the expanded key.
 pub(crate) fn sign<O: Oracle>(
     oracle: &mut O,
-    sk: &[u8; SECRET_KEY_BYTES],
+    key: &ExpandedKey,
     msg: &[u8; MESSAGE_BYTES],
 ) -> Option<Box<[u8; SIGNATURE_BYTES]>> {
-    let (sk_prf, sk_seed) = split_sk(sk);
     let msg = msg_words(msg);
+    let heap = &key.heap;
     let mut s = Signer {
         h: Hasher { oracle },
-        sk_seed,
+        sk_seed: key.sk_seed,
     };
-    let heap = s.build_l3_heap();
-    let r0 = lo128(&s.h.prf_msg(sk_prf, &msg)) & R_MASK;
+    let r0 = lo128(&s.h.prf_msg(key.sk_prf, &msg)) & R_MASK;
     let (mut bad_l3, mut bad_l2, mut rejections) = (Vec::new(), Vec::new(), 0);
-    for trial in 0..M_FTS {
-        let r = (r0 + trial) & R_MASK;
-        let a = s.h.h_msg(r, &msg);
-        let Some((gd, carry)) = decode_h_msg(&a) else {
-            continue;
-        };
-        let (lf3, lf2) = (gd.lf[3], gd.lf[2]);
-        if carry != heap.top_sib(lf3).lo % HMSG_T_MSG
-            || bad_l3.contains(&lf3)
-            || bad_l2.contains(&(lf3, lf2))
-        {
-            continue;
+    // `H_msg` trials are hashed SEARCH_BATCH at a time and examined in order.
+    let mut trial = 0;
+    while trial < M_FTS {
+        let k = (M_FTS - trial).min(SEARCH_BATCH as u128) as usize;
+        let mut inputs = [[0u8; 64]; SEARCH_BATCH];
+        for (i, input) in inputs.iter_mut().enumerate().take(k) {
+            *input = h_msg_input((r0 + trial + i as u128) & R_MASK, &msg);
         }
-        match s.sign_attempt(&heap, r, &gd) {
-            Ok(p) => return Some(p.encode()),
-            Err(layer) => {
-                if layer == 3 {
-                    bad_l3.push(lf3);
-                }
-                if layer == 2 {
-                    bad_l2.push((lf3, lf2));
-                }
-                rejections += 1;
-                if rejections > REJ_CAP {
-                    return None;
+        let mut out = [[0u8; 32]; SEARCH_BATCH];
+        s.h.batch(&inputs[..k], &mut out[..k]);
+        for (i, o) in out[..k].iter().enumerate() {
+            let r = (r0 + trial + i as u128) & R_MASK;
+            let Some((gd, carry)) = decode_h_msg(&words(o)) else {
+                continue;
+            };
+            let (lf3, lf2) = (gd.lf[3], gd.lf[2]);
+            if carry != heap.top_sib(lf3).lo % HMSG_T_MSG
+                || bad_l3.contains(&lf3)
+                || bad_l2.contains(&(lf3, lf2))
+            {
+                continue;
+            }
+            match s.sign_attempt(heap, r, &gd) {
+                Ok(p) => return Some(p.encode()),
+                Err(layer) => {
+                    if layer == 3 {
+                        bad_l3.push(lf3);
+                    }
+                    if layer == 2 {
+                        bad_l2.push((lf3, lf2));
+                    }
+                    rejections += 1;
+                    if rejections > REJ_CAP {
+                        return None;
+                    }
                 }
             }
         }
+        trial += k as u128;
     }
     None
 }

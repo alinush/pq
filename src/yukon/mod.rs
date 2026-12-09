@@ -54,7 +54,9 @@ pub fn keygen(sk: &SecretKey) -> PublicKey {
 }
 
 /// Sign a 32-byte message. Deterministic. `None` only if every retry fails, which
-/// the candidate's completeness proof bounds by `2^-128` over the oracle.
+/// M167_2832's completeness proof bounds by `2^-128` over the oracle.
+///
+/// Rebuilds the key's layer-3 tree (about 395k hashes) every call; [`SigningKey`] keeps it.
 pub fn sign(sk: &SecretKey, msg: &Message) -> Option<Box<Signature>> {
     sign_with(&mut Sha256, sk, msg)
 }
@@ -62,6 +64,36 @@ pub fn sign(sk: &SecretKey, msg: &Message) -> Option<Box<Signature>> {
 /// Verify a signature.
 pub fn verify(msg: &Message, pk: &PublicKey, sig: &Signature) -> bool {
     verify_with(&mut Sha256, msg, pk, sig)
+}
+
+/// A secret key with its layer-3 tree (512 leaves) built once, so signing skips the
+/// ~11% of its work that depends only on the key. Signatures are identical to [`sign`]'s.
+pub struct SigningKey {
+    key: scheme::ExpandedKey,
+    pk: PublicKey,
+}
+
+impl SigningKey {
+    /// Expands the key: costs about as much as [`keygen`].
+    pub fn new(sk: &SecretKey) -> Self {
+        let key = scheme::expand(&mut Sha256, sk);
+        let pk = scheme::public_key(&mut Sha256, &key);
+        SigningKey { key, pk }
+    }
+
+    pub fn public_key(&self) -> PublicKey {
+        self.pk
+    }
+
+    /// [`sign`] with the cached tree.
+    pub fn sign(&self, msg: &Message) -> Option<Box<Signature>> {
+        scheme::sign(&mut Sha256, &self.key, msg)
+    }
+
+    /// [`sign_bytes`] with the cached tree.
+    pub fn sign_bytes(&self, msg: &[u8]) -> Option<Box<Signature>> {
+        self.sign(&prehash(msg))
+    }
 }
 
 /// Sign a message of any length: hash-then-sign, signing `SHA-256(msg)`. M167_2832 itself
@@ -82,7 +114,8 @@ fn prehash(msg: &[u8]) -> Message {
 
 /// [`keygen`] with another instantiation of the oracle.
 pub fn keygen_with<O: Oracle>(oracle: &mut O, sk: &SecretKey) -> PublicKey {
-    scheme::keygen(oracle, sk)
+    let key = scheme::expand(oracle, sk);
+    scheme::public_key(oracle, &key)
 }
 
 /// [`sign`] with another instantiation of the oracle.
@@ -91,7 +124,8 @@ pub fn sign_with<O: Oracle>(
     sk: &SecretKey,
     msg: &Message,
 ) -> Option<Box<Signature>> {
-    scheme::sign(oracle, sk, msg)
+    let key = scheme::expand(oracle, sk);
+    scheme::sign(oracle, &key, msg)
 }
 
 /// [`verify`] with another instantiation of the oracle.
