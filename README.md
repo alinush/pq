@@ -24,7 +24,9 @@ Single-threaded; reports the mean. Key generation is not timed.
 
 `src/yukon` is a native Rust port of the accepted [shrincspl-us](https://www.yukon.org/shrincspl-us) candidate `M167_2832` (S = 2,803 B), from its Lean specification (`Scheme.lean` in [shrincs.golf](https://github.com/Layr-Labs/shrincs.golf) `a7e549c`). `cargo test --release` checks that it matches the candidate's own RISC-V programs (`yukon/images`, run by an interpreter in `tests/reference`) byte for byte: same keys, signatures, verdicts and hash queries.
 
-The proof is for an abstract random oracle; we use H = SHA-256. Messages are 32 bytes.
+The candidate does not fix a hash function: its programs call an abstract `HASH`, which its proof models as a random oracle. We instantiate it with SHA-256. Standard SHA-256 padding makes each 64-byte input cost 2 compressions, where the challenge's cost model counts 1.
+
+Yukon signs 32-byte messages (the challenge's fixed size); the other schemes sign a 39-byte message.
 
 ## Sample run
 
