@@ -121,7 +121,6 @@ fn main() {
         bench_mldsa44(&cfg),
         bench_mldsa65(&cfg),
         bench_mldsa87(&cfg),
-        bench_yukon(&cfg),
         bench_slh_dsa::<slh_dsa::Sha2_128s>(
             "SLH-DSA-SHA2-128s",
             16,
@@ -131,6 +130,7 @@ fn main() {
         ),
         bench_slh_dsa::<slh_dsa::Sha2_192s>("SLH-DSA-SHA2-192s", 24, 192, SLH_DSA_SECURITY, &cfg),
         bench_slh_dsa::<slh_dsa::Sha2_256s>("SLH-DSA-SHA2-256s", 32, 256, SLH_DSA_SECURITY, &cfg),
+        bench_yukon(&cfg),
         bench_faest_128f(&cfg),
         bench_faest_128s(&cfg),
         bench_faest_192f(&cfg),

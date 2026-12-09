@@ -8,8 +8,8 @@ A Rust-only benchmark for a bunch of PQ schemes.
 |---|---|---|---|
 | Falcon-512 / 1024 | [`fn-dsa`](https://crates.io/crates/fn-dsa) 0.4.0 | AVX2 | portable |
 | ML-DSA-44 / 65 / 87 | [`libcrux-ml-dsa`](https://crates.io/crates/libcrux-ml-dsa) 0.0.12 | AVX2 | NEON (SHAKE only) |
-| Yukon shrincspl-us | this repo (`src/yukon`) | SHA-NI | ARMv8 SHA2 |
 | SLH-DSA-SHA2-128s / 192s / 256s | [`slh-dsa`](https://crates.io/crates/slh-dsa) 0.2.0 | SHA-NI (SHA-512: AVX2) | ARMv8 SHA2 and SHA-512 |
+| Yukon shrincspl-us | this repo (`src/yukon`) | SHA-NI | ARMv8 SHA2 |
 | FAEST-128/192/256 f/s (v2) | [`faest`](https://crates.io/crates/faest) 0.3.0 | AVX2 + PCLMULQDQ | portable (AES instructions only) |
 
 Built with `-C target-cpu=native` (`.cargo/config.toml`). Versions and the toolchain are pinned.
@@ -42,8 +42,8 @@ ARM64 Linux VM on Apple silicon. CI runs it on GitHub's x86-64 and ARM64 runners
 |---|---:|---:|---:|---:|---:|---|
 | Falcon-512 | $\color{#3ba44b}{\text{145.9}}$ | $\color{#2da44e}{\text{17.4}}$ | $\color{#2da44e}{\text{666}}$ | $\color{#d0392e}{\text{897}}$ | $\color{#2da44e}{\text{1,563}}$ | $\color{#2da44e}{\text{stateless}}$ |
 | ML-DSA-44 | $\color{#2da44e}{\text{107.9}}$ | $\color{#41a44a}{\text{26.4}}$ | $\color{#d4a12c}{\text{2,420}}$ | $\color{#cf222e}{\text{1,312}}$ | $\color{#d49d2c}{\text{3,732}}$ | $\color{#2da44e}{\text{stateless}}$ |
-| Yukon shrincspl-us $\color{#cf222e}{\text{(127 bits)}}$ | $\color{#cf222e}{\text{167,878}}$ | $\color{#8da63b}{\text{132.2}}$ | $\color{#d3912c}{\text{2,803}}$ | $\color{#2da44e}{\text{16}}$ | $\color{#a7a635}{\text{2,819}}$ | $\color{#cf222e}{2^{40}}$ |
 | SLH-DSA-SHA2-128s | $\color{#d0392e}{\text{88,551}}$ | $\color{#7aa53e}{\text{89.6}}$ | $\color{#cf222e}{\text{7,856}}$ | $\color{#62a543}{\text{32}}$ | $\color{#cf222e}{\text{7,888}}$ | $\color{#d4a72c}{2^{64}}$ |
+| Yukon shrincspl-us $\color{#cf222e}{\text{(127 bits)}}$ | $\color{#cf222e}{\text{167,878}}$ | $\color{#8da63b}{\text{132.2}}$ | $\color{#d3912c}{\text{2,803}}$ | $\color{#2da44e}{\text{16}}$ | $\color{#a7a635}{\text{2,819}}$ | $\color{#cf222e}{2^{40}}$ |
 | FAEST-128f | $\color{#d3992c}{\text{6,228}}$ | $\color{#d1562d}{\text{5,205}}$ | $\color{#d0402e}{\text{5,924}}$ | $\color{#62a543}{\text{32}}$ | $\color{#d1502d}{\text{5,956}}$ | $\color{#2da44e}{\text{stateless}}$ |
 | FAEST-128s | $\color{#d26a2d}{\text{23,113}}$ | $\color{#cf222e}{\text{20,908}}$ | $\color{#d15e2d}{\text{4,506}}$ | $\color{#62a543}{\text{32}}$ | $\color{#d27d2d}{\text{4,538}}$ | $\color{#2da44e}{\text{stateless}}$ |
 
@@ -72,9 +72,9 @@ ARM64 Linux VM on Apple silicon. CI runs it on GitHub's x86-64 and ARM64 runners
 |---|---|---|---|
 | Falcon | EUF-CMA | QROM | NTRU ∧ NTRU-SIS ∧ SHAKE-256 is a random oracle |
 | ML-DSA | SUF-CMA | QROM | MLWE ∧ MSIS ∧ SelfTargetMSIS ∧ SHAKE-256 is a random oracle |
-| Yukon shrincspl-us | SUF-CMA, ≤ 2^40 sigs | classical ROM | SHA-256 is a random oracle |
 | SLH-DSA-SHA2-128s | EUF-CMA, ≤ 2^64 sigs | QROM | SHA-256 is a random oracle |
 | SLH-DSA-SHA2-192s / 256s | EUF-CMA, ≤ 2^64 sigs | QROM | SHA-256 ∧ SHA-512 are random oracles |
+| Yukon shrincspl-us | SUF-CMA, ≤ 2^40 sigs | classical ROM | SHA-256 is a random oracle |
 | FAEST-128f/s | EUF-CMA | QROM | AES-128 is a PRF ∧ SHAKE128 is a random oracle |
 | FAEST-192f/s | EUF-CMA | QROM | AES-192 is a PRF ∧ SHAKE256 is a random oracle |
 | FAEST-256f/s | EUF-CMA | QROM | AES-256 is a PRF ∧ SHAKE256 is a random oracle |
