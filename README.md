@@ -1,6 +1,6 @@
 # PQ signature benchmarks
 
-A Rust-only benchmark that writes one Markdown table. It covers ML-DSA-44, ML-DSA-65, FN-DSA/Falcon-512, FN-DSA/Falcon-1024, and SLH-DSA-SHA2-128s. The table reports signing and verification latency, signature size, public-key size, combined size, and the maximum number of signatures per key.
+A Rust-only benchmark that writes one Markdown table. It covers ML-DSA-44, ML-DSA-65, FN-DSA/Falcon-512, FN-DSA/Falcon-1024, and SLH-DSA-SHA2-128s. The table reports claimed security in bits, signing and verification latency, signature size, public-key size, combined size, and the maximum number of signatures per key.
 
 The Yukon `shrincspl-us` leaderboard record is the last row of the table. It is a **size-only** row: its timings stay blank until the exact Rust implementation is added.
 
@@ -68,21 +68,22 @@ To add Yukon timings later, add the exact Rust implementation as a dev-dependenc
 
 Run in a Linux ARM64 VM on Apple silicon (`aarch64`, MIDR implementer 0x61), rustc 1.100.1, `cargo bench` with default options. Use it to check the scale of the numbers, not as a reference result. CI produces results for GitHub's x86-64 and ARM64 runners.
 
-| Scheme | Rust implementation | Sign avg (µs) | Verify avg (µs) | Signature (B) | Public key (B) | Sig + PK (B) | Max signatures/key |
-|---|---|---:|---:|---:|---:|---:|---|
-| ML-DSA-44 | libcrux-ml-dsa 0.0.12¹ | 131.2 | 35.5 | 2,420 | 1,312 | 3,732 | stateless² |
-| ML-DSA-65 | libcrux-ml-dsa 0.0.12¹ | 214.5 | 62.1 | 3,309 | 1,952 | 5,261 | stateless² |
-| Falcon-512 | fn-dsa 0.4.0³ | 140.6 | 15.5 | 666 | 897 | 1,563 | stateless² |
-| Falcon-1024 | fn-dsa 0.4.0³ | 283.2 | 31.9 | 1,280 | 1,793 | 3,073 | stateless² |
-| SLH-DSA-SHA2-128s | slh-dsa 0.2.0⁴ | 100,380 | 99.1 | 7,856 | 32 | 7,888 | 2^64⁵ |
-| Yukon shrincspl-us⁶ | — | — | — | 2,812 | 48⁶ | 2,860⁶ | 2^40⁶ |
+| Scheme | Security (bits)¹ | Rust implementation | Sign avg (µs) | Verify avg (µs) | Signature (B) | Public key (B) | Sig + PK (B) | Max signatures/key |
+|---|---:|---|---:|---:|---:|---:|---:|---|
+| ML-DSA-44 | 128 | libcrux-ml-dsa 0.0.12² | 133.2 | 35.5 | 2,420 | 1,312 | 3,732 | stateless³ |
+| ML-DSA-65 | 192 | libcrux-ml-dsa 0.0.12² | 205.9 | 61.5 | 3,309 | 1,952 | 5,261 | stateless³ |
+| Falcon-512 | 128 | fn-dsa 0.4.0⁴ | 140.5 | 15.8 | 666 | 897 | 1,563 | stateless³ |
+| Falcon-1024 | 256 | fn-dsa 0.4.0⁴ | 275.6 | 31.0 | 1,280 | 1,793 | 3,073 | stateless³ |
+| SLH-DSA-SHA2-128s | 128 | slh-dsa 0.2.0⁵ | 100,218 | 91.3 | 7,856 | 32 | 7,888 | 2^64⁶ |
+| Yukon shrincspl-us⁷ | 128⁷ | — | — | — | 2,812 | 48⁷ | 2,860⁷ | 2^40⁷ |
 
-1. Path on this CPU: NEON SHAKE x4 + portable arithmetic (AVX2 on x86-64).
-2. Stateless: no hard per-key limit. NIST's security model assumes up to 2^64 signatures per key.
-3. FN-DSA is the NIST name for Falcon. Path on this CPU: native FP, no NEON-specific code (AVX2 on x86-64).
-4. Path on this CPU: ARMv8 SHA2 instructions (SHA-NI on x86-64).
-5. Stateless, but the FIPS 205 parameter sets are sized for at most 2^64 signatures per key.
-6. Size-only row, not measured. The 2,812-byte signature is the leaderboard record. The 48-byte public key and the 2^40 budget are provisional SHRINCS draft parameters, not confirmed for the leaderboard artifact.
+1. Claimed classical security: the level each parameter set is designed to match (128, 192 or 256 bits, like AES key search). Published cryptanalytic estimates for the lattice schemes are close to, and sometimes slightly below, these targets.
+2. Path on this CPU: NEON SHAKE x4 + portable arithmetic (AVX2 on x86-64).
+3. Stateless: no hard per-key limit. NIST's security model assumes up to 2^64 signatures per key.
+4. FN-DSA is the NIST name for Falcon. Path on this CPU: native FP, no NEON-specific code (AVX2 on x86-64).
+5. Path on this CPU: ARMv8 SHA2 instructions (SHA-NI on x86-64).
+6. Stateless, but the FIPS 205 parameter sets are sized for at most 2^64 signatures per key.
+7. Size-only row, not measured. The 2,812-byte signature is the leaderboard record. The 128-bit level, the 48-byte public key and the 2^40 budget are provisional SHRINCS draft parameters, not confirmed for the leaderboard artifact.
 
 ## CI
 

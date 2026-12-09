@@ -39,6 +39,8 @@ struct Measured {
     verify: Stats,
     sig_bytes: usize,
     pk_bytes: usize,
+    /// Classical security level claimed by the parameter set's designers, in bits.
+    security_bits: u32,
     budget: &'static str,
     budget_note: &'static str,
 }
@@ -56,8 +58,8 @@ fn main() {
     let measured = vec![
         bench_mldsa44(&cfg),
         bench_mldsa65(&cfg),
-        bench_fndsa("Falcon-512", FN_DSA_LOGN_512, &cfg),
-        bench_fndsa("Falcon-1024", FN_DSA_LOGN_1024, &cfg),
+        bench_fndsa("Falcon-512", FN_DSA_LOGN_512, 128, &cfg),
+        bench_fndsa("Falcon-1024", FN_DSA_LOGN_1024, 256, &cfg),
         bench_slh_dsa_sha2_128s(&cfg),
     ];
     let report = report(&measured, &cfg);
@@ -144,7 +146,7 @@ fn measure<I, F: FnMut(I)>(
 /// ML-DSA benchmark for one libcrux parameter-set module (`ml_dsa_44`, `ml_dsa_65`).
 /// A macro because each module has its own concrete key and signature types.
 macro_rules! bench_mldsa {
-    ($name:literal, $module:ident, $cfg:expr) => {{
+    ($name:literal, $module:ident, $bits:literal, $cfg:expr) => {{
         use libcrux_ml_dsa::$module::{generate_key_pair, sign, verify};
         let cfg: &Config = $cfg;
         let kp = generate_key_pair(os_random::<KEY_GENERATION_RANDOMNESS_SIZE>());
@@ -183,6 +185,7 @@ macro_rules! bench_mldsa {
         );
         Measured {
             scheme: $name,
+            security_bits: $bits,
             implementation: format!("libcrux-ml-dsa {LIBCRUX_ML_DSA_VERSION}"),
             path_note: format!(
                 "libcrux-ml-dsa path on this CPU: {path}. The fastest compiled-in backend is chosen at run time."
@@ -198,14 +201,14 @@ macro_rules! bench_mldsa {
 }
 
 fn bench_mldsa44(cfg: &Config) -> Measured {
-    bench_mldsa!("ML-DSA-44", ml_dsa_44, cfg)
+    bench_mldsa!("ML-DSA-44", ml_dsa_44, 128, cfg)
 }
 
 fn bench_mldsa65(cfg: &Config) -> Measured {
-    bench_mldsa!("ML-DSA-65", ml_dsa_65, cfg)
+    bench_mldsa!("ML-DSA-65", ml_dsa_65, 192, cfg)
 }
 
-fn bench_fndsa(name: &'static str, logn: u32, cfg: &Config) -> Measured {
+fn bench_fndsa(name: &'static str, logn: u32, security_bits: u32, cfg: &Config) -> Measured {
     let mut rng = OsRng;
     let mut kg = KeyPairGeneratorStandard::default();
     let mut sk_bytes = vec![0u8; sign_key_size(logn)];
@@ -252,6 +255,7 @@ fn bench_fndsa(name: &'static str, logn: u32, cfg: &Config) -> Measured {
     );
     Measured {
         scheme: name,
+        security_bits,
         implementation: format!("fn-dsa {FN_DSA_VERSION}"),
         path_note: format!("FN-DSA is the NIST name for Falcon. fn-dsa path on this CPU: {path}."),
         sign: sign_stats,
@@ -312,6 +316,7 @@ fn bench_slh_dsa_sha2_128s(cfg: &Config) -> Measured {
     );
     Measured {
         scheme: "SLH-DSA-SHA2-128s",
+        security_bits: 128,
         implementation: format!("slh-dsa {SLH_DSA_VERSION}"),
         path_note: format!(
             "slh-dsa (RustCrypto) path on this CPU: {path}, via the `sha2` crate's run-time detection."
@@ -460,13 +465,18 @@ fn report(rows: &[Measured], cfg: &Config) -> String {
 Signing randomness for ML-DSA and SLH-DSA (hedged) is drawn before the timer starts; fn-dsa draws its seed from the OS RNG inside `sign`, so one `getrandom` call is included in its signing time.",
     );
     out.push_str(&format!("### Results{timing}\n\n"));
-    out.push_str("| Scheme | Rust implementation | Sign avg (µs) | Verify avg (µs) | Signature (B) | Public key (B) | Sig + PK (B) | Max signatures/key |\n");
-    out.push_str("|---|---|---:|---:|---:|---:|---:|---|\n");
+    let bits = mark(
+        "Claimed classical security in bits: the level each parameter set is designed to match (128, 192 or 256 bits, like AES key search). \
+Published cryptanalytic estimates for the lattice schemes are close to, and sometimes slightly below, these targets.",
+    );
+    out.push_str(&format!("| Scheme | Security (bits){bits} | Rust implementation | Sign avg (µs) | Verify avg (µs) | Signature (B) | Public key (B) | Sig + PK (B) | Max signatures/key |\n"));
+    out.push_str("|---|---:|---|---:|---:|---:|---:|---:|---|\n");
     for r in rows {
         let (path, budget) = (mark(&r.path_note), mark(r.budget_note));
         out.push_str(&format!(
-            "| {} | {}{path} | {} | {} | {} | {} | {} | {}{budget} |\n",
+            "| {} | {} | {}{path} | {} | {} | {} | {} | {} | {}{budget} |\n",
             r.scheme,
+            r.security_bits,
             r.implementation,
             us(r.sign.mean),
             us(r.verify.mean),
@@ -481,11 +491,11 @@ Signing randomness for ML-DSA and SLH-DSA (hedged) is drawn before the timer sta
     // Rust implementation of the leaderboard candidate is added.
     let yukon = mark(
         "Size-only row, not measured. The 2,812-byte signature is the Yukon shrincspl-us leaderboard record. \
-The 48-byte public key and the 2^40 budget are provisional SHRINCS draft parameters, not confirmed for the exact leaderboard artifact. \
+The 128-bit level, the 48-byte public key and the 2^40 budget are provisional SHRINCS draft parameters, not confirmed for the exact leaderboard artifact. \
 Timings stay blank until the exact Rust implementation is added. All other rows are measured in this run.",
     );
     out.push_str(&format!(
-        "| Yukon shrincspl-us{yukon} | — | — | — | 2,812 | 48{yukon} | 2,860{yukon} | 2^40{yukon} |\n"
+        "| Yukon shrincspl-us{yukon} | 128{yukon} | — | — | — | 2,812 | 48{yukon} | 2,860{yukon} | 2^40{yukon} |\n"
     ));
 
     out.push_str("\nNotes:\n\n");
