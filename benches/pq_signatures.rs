@@ -99,7 +99,7 @@ quantum adversaries (QROM). No algebraic or lattice assumption.",
 };
 
 const STATELESS_NOTE: &str = "Stateless: there is no hard per-key limit. NIST's security model for these schemes assumes up to 2^64 signatures per key.";
-const YUKON_BUDGET_NOTE: &str = "Stateless, but the candidate's security proof covers at most 2^40 signing requests per key (the challenge's LIFETIME).";
+const YUKON_BUDGET_NOTE: &str = "Stateless, but M167_2832's security proof covers at most 2^40 signing requests per key (the shrincspl-us LIFETIME).";
 const FIPS205_NOTE: &str = "Stateless, but the FIPS 205 parameter sets are sized for at most 2^64 signatures per key; security degrades gradually beyond that.";
 
 struct Stats {
@@ -516,9 +516,9 @@ fn bench_yukon(cfg: &Config) -> Measured {
         security_bits: yukon::SECURITY_BITS,
         implementation: "this repo (src/yukon)".into(),
         path_note: format!(
-            "The leaderboard candidate M167_2832 (shrincs.golf commit {}), ported to native Rust from its Lean specification \
-and tested to match the candidate's own RISC-V programs byte for byte. The candidate's proof assumes an abstract random \
-oracle; here H = SHA-256 ({sha}), our choice. Messages are 32 bytes, the challenge's fixed size.",
+            "M167_2832, the top entry of Yukon's shrincspl-us competition (shrincs.golf commit {}), ported to native Rust from its \
+Lean specification and tested to match its own RISC-V programs byte for byte. Its proof assumes an abstract random oracle; \
+here H = SHA-256 ({sha}), our choice. Messages are 32 bytes, fixed by the competition rules.",
             &yukon::SOURCE_COMMIT[..7]
         ),
         sign: sign_stats,

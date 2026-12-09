@@ -21,7 +21,7 @@ Details behind the README.
 
 ## Yukon shrincspl-us
 
-The shrincspl-us competition defines an entry as three RV64IM programs (keygen, sign, verify) with Lean proofs of security and cost. The accepted candidate `M167_2832` (shrincs.golf commit `a7e549c`) also ships a Lean functional specification, `Scheme.lean` (`keygenIdeal`, `signIdeal`, `verifyIdeal`), which its programs are proved to refine. `src/yukon` ports it:
+The shrincspl-us competition defines an entry as three RV64IM programs (keygen, sign, verify) with Lean proofs of security and cost. The current top entry, `M167_2832` (shrincs.golf commit `a7e549c`), also ships a Lean functional specification, `Scheme.lean` (`keygenIdeal`, `signIdeal`, `verifyIdeal`), which its programs are proved to refine. `src/yukon` ports it:
 
 - `wire.rs`: 129-bit nodes, the oracle, and the byte layout of every hash input (`Params.lean`, `Wire.lean`).
 - `sha256x.rs`: SHA-256 compression of up to 4 independent blocks at once (ARMv8 SHA2 or SHA-NI intrinsics, detected at run time), checked against `sha2`.
