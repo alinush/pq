@@ -116,11 +116,12 @@ fn main() {
     let cfg = args();
     // Grouped by family; each results table keeps this order.
     let measured = vec![
+        bench_fndsa("Falcon-512", FN_DSA_LOGN_512, 128, &cfg),
+        bench_fndsa("Falcon-1024", FN_DSA_LOGN_1024, 256, &cfg),
         bench_mldsa44(&cfg),
         bench_mldsa65(&cfg),
         bench_mldsa87(&cfg),
-        bench_fndsa("Falcon-512", FN_DSA_LOGN_512, 128, &cfg),
-        bench_fndsa("Falcon-1024", FN_DSA_LOGN_1024, 256, &cfg),
+        bench_yukon(&cfg),
         bench_slh_dsa::<slh_dsa::Sha2_128s>(
             "SLH-DSA-SHA2-128s",
             16,
@@ -136,7 +137,6 @@ fn main() {
         bench_faest_192f(&cfg),
         bench_faest_256s(&cfg),
         bench_faest_256f(&cfg),
-        bench_yukon(&cfg),
     ];
     let report = report(&measured, &cfg);
     println!("{report}");
