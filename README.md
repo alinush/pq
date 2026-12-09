@@ -1,6 +1,6 @@
 # PQ signature benchmarks
 
-A Rust-only benchmark that writes one Markdown table. It covers ML-DSA-65, FN-DSA/Falcon-512, FN-DSA/Falcon-1024, and SLH-DSA-SHA2-128s. The table reports signing and verification latency, signature size, public-key size, combined size, and the maximum number of signatures per key.
+A Rust-only benchmark that writes one Markdown table. It covers ML-DSA-44, ML-DSA-65, FN-DSA/Falcon-512, FN-DSA/Falcon-1024, and SLH-DSA-SHA2-128s. The table reports signing and verification latency, signature size, public-key size, combined size, and the maximum number of signatures per key.
 
 The Yukon `shrincspl-us` leaderboard record is the last row of the table. It is a **size-only** row: its timings stay blank until the exact Rust implementation is added.
 
@@ -10,7 +10,7 @@ No C or C-backed implementation is used.
 
 | Scheme | Crate | Accelerated path on x86-64 | Accelerated path on AArch64 |
 |---|---|---|---|
-| ML-DSA-65 (FIPS 204) | [`libcrux-ml-dsa`](https://crates.io/crates/libcrux-ml-dsa) `=0.0.12` (Cryspen, formally verified) | AVX2 (`simd256`), chosen at run time | NEON 4-way SHAKE (`simd128`); polynomial arithmetic is portable |
+| ML-DSA-44 / 65 (FIPS 204) | [`libcrux-ml-dsa`](https://crates.io/crates/libcrux-ml-dsa) `=0.0.12` (Cryspen, formally verified) | AVX2 (`simd256`), chosen at run time | NEON 4-way SHAKE (`simd128`); polynomial arithmetic is portable |
 | FN-DSA-512 / 1024 (Falcon) | [`fn-dsa`](https://crates.io/crates/fn-dsa) `=0.4.0` (Pornin) | AVX2 chosen at run time; native FP | Native hardware FP; the crate has no NEON-specific code |
 | SLH-DSA-SHA2-128s (FIPS 205) | [`slh-dsa`](https://crates.io/crates/slh-dsa) `=0.2.0` ([RustCrypto/signatures](https://github.com/RustCrypto/signatures)) | SHA-NI through `sha2`, chosen at run time | ARMv8 SHA2 instructions through `sha2`, chosen at run time |
 
@@ -70,10 +70,11 @@ Run in a Linux ARM64 VM on Apple silicon (`aarch64`, MIDR implementer 0x61), rus
 
 | Scheme | Rust implementation | Sign avg (µs) | Verify avg (µs) | Signature (B) | Public key (B) | Sig + PK (B) | Max signatures/key |
 |---|---|---:|---:|---:|---:|---:|---|
-| ML-DSA-65 | libcrux-ml-dsa 0.0.12¹ | 212.9 | 61.3 | 3,309 | 1,952 | 5,261 | stateless² |
-| Falcon-512 | fn-dsa 0.4.0³ | 149.0 | 16.2 | 666 | 897 | 1,563 | stateless² |
-| Falcon-1024 | fn-dsa 0.4.0³ | 276.3 | 31.0 | 1,280 | 1,793 | 3,073 | stateless² |
-| SLH-DSA-SHA2-128s | slh-dsa 0.2.0⁴ | 101,215 | 97.9 | 7,856 | 32 | 7,888 | 2^64⁵ |
+| ML-DSA-44 | libcrux-ml-dsa 0.0.12¹ | 131.2 | 35.5 | 2,420 | 1,312 | 3,732 | stateless² |
+| ML-DSA-65 | libcrux-ml-dsa 0.0.12¹ | 214.5 | 62.1 | 3,309 | 1,952 | 5,261 | stateless² |
+| Falcon-512 | fn-dsa 0.4.0³ | 140.6 | 15.5 | 666 | 897 | 1,563 | stateless² |
+| Falcon-1024 | fn-dsa 0.4.0³ | 283.2 | 31.9 | 1,280 | 1,793 | 3,073 | stateless² |
+| SLH-DSA-SHA2-128s | slh-dsa 0.2.0⁴ | 100,380 | 99.1 | 7,856 | 32 | 7,888 | 2^64⁵ |
 | Yukon shrincspl-us⁶ | — | — | — | 2,812 | 48⁶ | 2,860⁶ | 2^40⁶ |
 
 1. Path on this CPU: NEON SHAKE x4 + portable arithmetic (AVX2 on x86-64).

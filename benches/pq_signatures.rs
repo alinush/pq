@@ -11,10 +11,7 @@ use fn_dsa::{
     KeyPairGeneratorStandard, SigningKey, SigningKeyStandard, VerifyingKey, VerifyingKeyStandard,
     sign_key_size, signature_size, vrfy_key_size,
 };
-use libcrux_ml_dsa::{
-    KEY_GENERATION_RANDOMNESS_SIZE, SIGNING_RANDOMNESS_SIZE,
-    ml_dsa_65::{generate_key_pair, sign, verify},
-};
+use libcrux_ml_dsa::{KEY_GENERATION_RANDOMNESS_SIZE, SIGNING_RANDOMNESS_SIZE};
 use rand_core_06::OsRng;
 
 const MESSAGE: &[u8] = b"pq-signature-bench benchmark message v1";
@@ -57,6 +54,7 @@ struct Stats {
 fn main() {
     let cfg = args();
     let measured = vec![
+        bench_mldsa44(&cfg),
         bench_mldsa65(&cfg),
         bench_fndsa("Falcon-512", FN_DSA_LOGN_512, &cfg),
         bench_fndsa("Falcon-1024", FN_DSA_LOGN_1024, &cfg),
@@ -143,54 +141,68 @@ fn measure<I, F: FnMut(I)>(
     }
 }
 
-fn bench_mldsa65(cfg: &Config) -> Measured {
-    let kp = generate_key_pair(os_random::<KEY_GENERATION_RANDOMNESS_SIZE>());
-    let sign_stats = measure(
-        cfg.iterations,
-        cfg.warmups,
-        |_| os_random::<SIGNING_RANDOMNESS_SIZE>(),
-        |r| {
-            black_box(sign(black_box(&kp.signing_key), MESSAGE, b"", r).expect("ML-DSA-65 sign"));
-        },
-    );
-    let signature = sign(&kp.signing_key, MESSAGE, b"", os_random()).expect("ML-DSA-65 sign");
-    let verify_stats = measure(
-        cfg.iterations,
-        cfg.warmups,
-        |_| (),
-        |()| {
-            let ok = verify(
-                black_box(&kp.verification_key),
-                MESSAGE,
-                b"",
-                black_box(&signature),
-            );
-            assert!(ok.is_ok(), "ML-DSA-65 verify failed");
-        },
-    );
-    assert!(
-        verify(&kp.verification_key, b"other message", b"", &signature).is_err(),
-        "ML-DSA-65 accepted a wrong message"
-    );
+/// ML-DSA benchmark for one libcrux parameter-set module (`ml_dsa_44`, `ml_dsa_65`).
+/// A macro because each module has its own concrete key and signature types.
+macro_rules! bench_mldsa {
+    ($name:literal, $module:ident, $cfg:expr) => {{
+        use libcrux_ml_dsa::$module::{generate_key_pair, sign, verify};
+        let cfg: &Config = $cfg;
+        let kp = generate_key_pair(os_random::<KEY_GENERATION_RANDOMNESS_SIZE>());
+        let sign_stats = measure(
+            cfg.iterations,
+            cfg.warmups,
+            |_| os_random::<SIGNING_RANDOMNESS_SIZE>(),
+            |r| {
+                black_box(sign(black_box(&kp.signing_key), MESSAGE, b"", r).expect(concat!($name, " sign")));
+            },
+        );
+        let signature = sign(&kp.signing_key, MESSAGE, b"", os_random()).expect(concat!($name, " sign"));
+        let verify_stats = measure(
+            cfg.iterations,
+            cfg.warmups,
+            |_| (),
+            |()| {
+                let ok = verify(
+                    black_box(&kp.verification_key),
+                    MESSAGE,
+                    b"",
+                    black_box(&signature),
+                );
+                assert!(ok.is_ok(), concat!($name, " verify failed"));
+            },
+        );
+        assert!(
+            verify(&kp.verification_key, b"other message", b"", &signature).is_err(),
+            concat!($name, " accepted a wrong message")
+        );
 
-    let path = cpu_path(
-        ("AVX2", "portable (no AVX2 on this CPU)"),
-        "NEON SHAKE x4 + portable arithmetic",
-        "avx2",
-    );
-    Measured {
-        scheme: "ML-DSA-65",
-        implementation: format!("libcrux-ml-dsa {LIBCRUX_ML_DSA_VERSION}"),
-        path_note: format!(
-            "libcrux-ml-dsa path on this CPU: {path}. The fastest compiled-in backend is chosen at run time."
-        ),
-        sign: sign_stats,
-        verify: verify_stats,
-        sig_bytes: signature.as_ref().len(),
-        pk_bytes: kp.verification_key.as_ref().len(),
-        budget: "stateless",
-        budget_note: STATELESS_NOTE,
-    }
+        let path = cpu_path(
+            ("AVX2", "portable (no AVX2 on this CPU)"),
+            "NEON SHAKE x4 + portable arithmetic",
+            "avx2",
+        );
+        Measured {
+            scheme: $name,
+            implementation: format!("libcrux-ml-dsa {LIBCRUX_ML_DSA_VERSION}"),
+            path_note: format!(
+                "libcrux-ml-dsa path on this CPU: {path}. The fastest compiled-in backend is chosen at run time."
+            ),
+            sign: sign_stats,
+            verify: verify_stats,
+            sig_bytes: signature.as_ref().len(),
+            pk_bytes: kp.verification_key.as_ref().len(),
+            budget: "stateless",
+            budget_note: STATELESS_NOTE,
+        }
+    }};
+}
+
+fn bench_mldsa44(cfg: &Config) -> Measured {
+    bench_mldsa!("ML-DSA-44", ml_dsa_44, cfg)
+}
+
+fn bench_mldsa65(cfg: &Config) -> Measured {
+    bench_mldsa!("ML-DSA-65", ml_dsa_65, cfg)
 }
 
 fn bench_fndsa(name: &'static str, logn: u32, cfg: &Config) -> Measured {
