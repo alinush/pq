@@ -39,13 +39,13 @@ rand_core_06 = { package = "rand_core", version = "0.6", features = ["getrandom"
 # ML-DSA (FIPS 204), Cryspen libcrux (formally verified). Runtime dispatch picks
 # the best compiled-in backend: AVX2 on x86-64; NEON SHAKE x4 on AArch64.
 [target.'cfg(target_arch = "x86_64")'.dev-dependencies]
-libcrux-ml-dsa = { version = "=0.0.12", default-features = false, features = ["std", "mldsa44", "mldsa65", "simd256"] }
+libcrux-ml-dsa = { version = "=0.0.12", default-features = false, features = ["std", "mldsa44", "mldsa65", "mldsa87", "simd256"] }
 
 [target.'cfg(target_arch = "aarch64")'.dev-dependencies]
-libcrux-ml-dsa = { version = "=0.0.12", default-features = false, features = ["std", "mldsa44", "mldsa65", "simd128"] }
+libcrux-ml-dsa = { version = "=0.0.12", default-features = false, features = ["std", "mldsa44", "mldsa65", "mldsa87", "simd128"] }
 
 [target.'cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))'.dev-dependencies]
-libcrux-ml-dsa = { version = "=0.0.12", default-features = false, features = ["std", "mldsa44", "mldsa65"] }
+libcrux-ml-dsa = { version = "=0.0.12", default-features = false, features = ["std", "mldsa44", "mldsa65", "mldsa87"] }
 
 [profile.bench]
 opt-level = 3

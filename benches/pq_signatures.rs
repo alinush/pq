@@ -82,10 +82,23 @@ const FAEST192_SECURITY: Security = Security {
     assumptions: "AES-192 is a PRF ∧ SHAKE256 is a random oracle",
 };
 
-const SLH_DSA_SECURITY: Security = Security {
+const SLH_DSA_128_SECURITY: Security = Security {
     notion: "EUF-CMA, ≤ 2^64 signatures",
     model: "QROM",
     assumptions: "SHA-256 is a random oracle",
+};
+
+/// Categories 3 and 5 also use SHA-512 (for H, T_l, H_msg and PRF_msg).
+const SLH_DSA_SECURITY: Security = Security {
+    notion: "EUF-CMA, ≤ 2^64 signatures",
+    model: "QROM",
+    assumptions: "SHA-256 ∧ SHA-512 are random oracles",
+};
+
+const FAEST256_SECURITY: Security = Security {
+    notion: "EUF-CMA",
+    model: "QROM",
+    assumptions: "AES-256 is a PRF ∧ SHAKE256 is a random oracle",
 };
 
 const YUKON_SECURITY: Security = Security {
@@ -106,11 +119,22 @@ fn main() {
         bench_mldsa65(&cfg),
         bench_fndsa("Falcon-512", FN_DSA_LOGN_512, 128, &cfg),
         bench_fndsa("Falcon-1024", FN_DSA_LOGN_1024, 256, &cfg),
-        bench_slh_dsa_sha2_128s(&cfg),
+        bench_mldsa87(&cfg),
+        bench_slh_dsa::<slh_dsa::Sha2_128s>(
+            "SLH-DSA-SHA2-128s",
+            16,
+            128,
+            SLH_DSA_128_SECURITY,
+            &cfg,
+        ),
+        bench_slh_dsa::<slh_dsa::Sha2_192s>("SLH-DSA-SHA2-192s", 24, 192, SLH_DSA_SECURITY, &cfg),
+        bench_slh_dsa::<slh_dsa::Sha2_256s>("SLH-DSA-SHA2-256s", 32, 256, SLH_DSA_SECURITY, &cfg),
         bench_faest_128s(&cfg),
         bench_faest_128f(&cfg),
         bench_faest_192s(&cfg),
         bench_faest_192f(&cfg),
+        bench_faest_256s(&cfg),
+        bench_faest_256f(&cfg),
         bench_yukon(&cfg),
     ];
     let report = report(&measured, &cfg);
@@ -165,6 +189,12 @@ fn args() -> Config {
         "iteration counts must be positive"
     );
     cfg
+}
+
+fn os_random_vec(n: usize) -> Vec<u8> {
+    let mut b = vec![0u8; n];
+    getrandom::fill(&mut b).expect("OS randomness");
+    b
 }
 
 fn os_random<const N: usize>() -> [u8; N] {
@@ -264,6 +294,10 @@ fn bench_mldsa65(cfg: &Config) -> Measured {
     bench_mldsa!("ML-DSA-65", ml_dsa_65, 192, cfg)
 }
 
+fn bench_mldsa87(cfg: &Config) -> Measured {
+    bench_mldsa!("ML-DSA-87", ml_dsa_87, 256, cfg)
+}
+
 fn bench_fndsa(name: &'static str, logn: u32, security_bits: u32, cfg: &Config) -> Measured {
     let mut rng = OsRng;
     let mut kg = KeyPairGeneratorStandard::default();
@@ -325,19 +359,25 @@ fn bench_fndsa(name: &'static str, logn: u32, security_bits: u32, cfg: &Config) 
     }
 }
 
-fn bench_slh_dsa_sha2_128s(cfg: &Config) -> Measured {
-    use slh_dsa::{Sha2_128s, SigningKey, signature::Keypair};
+fn bench_slh_dsa<P: slh_dsa::ParameterSet>(
+    name: &'static str,
+    n: usize,
+    security_bits: u32,
+    security: Security,
+    cfg: &Config,
+) -> Measured {
+    use slh_dsa::{SigningKey, signature::Keypair};
     // `slh_keygen_internal` is FIPS 205 Algorithm 18 fed with OS randomness; it avoids
     // pulling in a third `rand_core` version just for key generation.
-    let (a, b, c) = (os_random::<16>(), os_random::<16>(), os_random::<16>());
-    let sk = SigningKey::<Sha2_128s>::slh_keygen_internal(&a, &b, &c);
+    let (a, b, c) = (os_random_vec(n), os_random_vec(n), os_random_vec(n));
+    let sk = SigningKey::<P>::slh_keygen_internal(&a, &b, &c);
     let vk = sk.verifying_key();
 
     // Hedged signing (FIPS 205 opt_rand), randomness generated outside the timer.
     let sign_stats = measure(
         cfg.slow_iterations,
         cfg.warmups.min(2),
-        |_| os_random::<16>(),
+        |_| os_random_vec(n),
         |r| {
             black_box(
                 sk.try_sign_with_context(MESSAGE, b"", Some(&r))
@@ -346,7 +386,7 @@ fn bench_slh_dsa_sha2_128s(cfg: &Config) -> Measured {
         },
     );
     let sig = sk
-        .try_sign_with_context(MESSAGE, b"", Some(&os_random::<16>()))
+        .try_sign_with_context(MESSAGE, b"", Some(&os_random_vec(n)))
         .expect("SLH-DSA sign");
     let verify_stats = measure(
         cfg.iterations,
@@ -373,23 +413,28 @@ fn bench_slh_dsa_sha2_128s(cfg: &Config) -> Measured {
         "sha",
     );
     Measured {
-        scheme: "SLH-DSA-SHA2-128s",
-        security_bits: 128,
+        scheme: name,
+        security_bits,
         implementation: format!("slh-dsa {SLH_DSA_VERSION}"),
-        path_note: format!("On this CPU: {path}."),
+        path_note: if n == 16 {
+            format!("On this CPU: {path}.")
+        } else {
+            let sha512 = cpu_path(("AVX2", "software"), "ARMv8 SHA-512 instructions", "avx2");
+            format!("On this CPU: SHA-256 with {path}, SHA-512 with {sha512}.")
+        },
         sign: sign_stats,
         verify: verify_stats,
         sig_bytes: sig.to_bytes().len(),
         pk_bytes: vk.to_bytes().len(),
         budget: "2^64",
-        security: SLH_DSA_SECURITY,
+        security,
     }
 }
 
 /// Hands out bytes drawn from the OS beforehand, so a randomized signer's RNG calls do not
 /// include an OS call inside the timer (as for ML-DSA and SLH-DSA).
 struct PreDrawn {
-    bytes: [u8; 64],
+    bytes: [u8; 512],
     used: usize,
 }
 
@@ -505,6 +550,26 @@ bench_faest!(
     faest::FAEST192fSignature,
     192,
     FAEST192_SECURITY,
+    false
+);
+bench_faest!(
+    bench_faest_256s,
+    "FAEST-256s",
+    faest::FAEST256sSigningKey,
+    faest::FAEST256sUnpackedSigningKey,
+    faest::FAEST256sSignature,
+    256,
+    FAEST256_SECURITY,
+    true
+);
+bench_faest!(
+    bench_faest_256f,
+    "FAEST-256f",
+    faest::FAEST256fSigningKey,
+    faest::FAEST256fUnpackedSigningKey,
+    faest::FAEST256fSignature,
+    256,
+    FAEST256_SECURITY,
     false
 );
 
