@@ -1,10 +1,8 @@
 # PQ signature benchmarks
 
-A Rust-only benchmark that writes a Markdown report. It covers ML-DSA-44, ML-DSA-65, FN-DSA/Falcon-512, FN-DSA/Falcon-1024, SLH-DSA-SHA2-128s, and the Yukon `shrincspl-us` leaderboard candidate. The first table reports claimed security in bits, signing and verification latency, signature size, public-key size, combined size, and the maximum number of signatures per key. The second lists the assumptions each scheme's security proof needs.
+A Rust-only benchmark for a bunch of PQ schemes.
 
 The Yukon row is a native Rust implementation of the leaderboard candidate (S = 2,803 bytes) in this repo (`src/yukon`), tested against the candidate's own RISC-V programs. See [Yukon shrincspl-us](#yukon-shrincspl-us).
-
-No C or C-backed implementation is used.
 
 ## Rust implementations
 
@@ -43,7 +41,7 @@ Or call Cargo directly:
 | Option | Default | Meaning |
 |---|---|---|
 | `--iterations N` | 1000 | Timed samples per operation |
-| `--slow-iterations N` | 20 | Timed samples for SLH-DSA-128s signing (about 0.1 s each) and Yukon signing (about 0.3 s each) |
+| `--slow-iterations N` | 20 | Timed samples for SLH-DSA-128s signing (about 0.1 s each) and Yukon signing (about 0.2 s each) |
 | `--warmups N` | 20 | Untimed warmup calls per operation (at most 2 for SLH-DSA and Yukon signing) |
 | `--output PATH` | none | Also write the report to `PATH` (`results*.md` is git-ignored) |
 
@@ -62,6 +60,7 @@ The run checks that every scheme verifies its own signature and rejects one over
 The [shrincspl-us](https://www.yukon.org/shrincspl-us) challenge defines a scheme as three RV64IM programs (keygen, sign, verify) with Lean proofs of security and cost. The accepted candidate `M167_2832` ([shrincs.golf](https://github.com/Layr-Labs/shrincs.golf) commit `a7e549c`) also ships a Lean functional specification, `Scheme.lean` (`keygenIdeal`, `signIdeal`, `verifyIdeal`), which its programs are proved to refine. `src/yukon` ports that specification to Rust:
 
 - `wire.rs`: 129-bit nodes, the oracle, and the byte layout of every hash input (`Params.lean`, `Wire.lean`).
+- `sha256x.rs`: SHA-256 compression of up to 4 independent blocks at once (ARMv8 SHA2 or SHA-NI intrinsics, chosen at run time), checked against `sha2`.
 - `codes.rs`: hypertree parameters, the WOTS+C codebook and its meet-in-the-middle unranking, the BGS-CC codebooks, the `H_msg` decoder and the GF(2^128) chain starts (`WotsCode`, `WotsSkip`, `BgsCode`, `HMsgCode`, `Pis2Seed`).
 - `codec.rs`: the 2,803-byte wire format (`Codec.lean`, `FracCodec.lean`).
 - `scheme.rs`: key generation, signing and verification (`Scheme.lean`); functions are named after the Lean definitions.
@@ -79,7 +78,7 @@ The scheme is a 4-layer WOTS+C hypertree (heights 10, 10, 9, 9) over a 12-round 
 Points to keep in mind when reading the Yukon row:
 
 - **The hash is our choice.** The candidate's security proof (127 bits, classical, single-user strong unforgeability, up to 2^40 signatures per key) is for an abstract random oracle H from 64·k bytes to 32 bytes. Here H = SHA-256. With standard padding a 64-byte input takes 2 SHA-256 compressions, one more than the challenge's cost model counts.
-- **Time is almost all hashing.** Signing makes about 3.7M oracle calls (7.5M SHA-256 compressions with padding), and verification about 2,280 (about 4,600 compressions). At the measured 33–35 ns per compression on the ARM64 VM, that is about 260 ms and 160 µs, against measured totals of about 265 ms and 175 µs. Hashing independent chains in interleaved streams could cut this further: two interleaved streams ran at 23 ns per compression instead of 33. This port does not do that.
+- **Time is almost all hashing, and independent hashes are overlapped.** Signing makes about 3.7M oracle calls (7.5M SHA-256 compressions with padding), and verification about 2,280 (about 4,600 compressions). One compression takes about 33 ns on the ARM64 VM, but each depends on the previous one. Independent compressions overlap on the SHA unit, reaching about 22 ns each. So the code advances independent chains in lockstep and hashes their steps together (`run_chains` in `scheme.rs`): the 22 WOTS+C chains of a leaf, the guard chains at one level of a BGS owner tree, and the ~47 BGS guard chains that verification can compute from the signature up front. The hash queries, and so the results, are unchanged; the tests check this against the candidate's programs. This took verification from 177 to about 150 µs and signing from 271 to about 190 ms. What remains in verification is mostly the ~350 BGS hashes that depend on each other and the throughput of the SHA unit. The `slh-dsa` crate does not overlap independent hashes, so it has the same room to improve.
 - **Messages are 32 bytes**, the challenge's fixed size. The other schemes sign a 39-byte message.
 
 ## Sample run (not a reference result)
@@ -88,12 +87,12 @@ Run in a Linux ARM64 VM on Apple silicon (`aarch64`, MIDR implementer 0x61), rus
 
 | Scheme | Security (bits)¹ | Rust implementation | Sign avg (µs) | Verify avg (µs) | Signature (B) | Public key (B) | Sig + PK (B) | Max signatures/key |
 |---|---:|---|---:|---:|---:|---:|---:|---|
-| ML-DSA-44 | 128 | libcrux-ml-dsa 0.0.12² | 131.6 | 35.4 | 2,420 | 1,312 | 3,732 | stateless³ |
-| ML-DSA-65 | 192 | libcrux-ml-dsa 0.0.12² | 216.5 | 64.2 | 3,309 | 1,952 | 5,261 | stateless³ |
-| Falcon-512 | 128 | fn-dsa 0.4.0⁴ | 140.8 | 15.9 | 666 | 897 | 1,563 | stateless³ |
-| Falcon-1024 | 256 | fn-dsa 0.4.0⁴ | 274.9 | 31.0 | 1,280 | 1,793 | 3,073 | stateless³ |
-| SLH-DSA-SHA2-128s | 128 | slh-dsa 0.2.0⁵ | 101,079 | 103.5 | 7,856 | 32 | 7,888 | 2^64⁶ |
-| Yukon shrincspl-us | 127 | this repo (src/yukon)⁷ | 271,321 | 176.7 | 2,803 | 16 | 2,819 | 2^40⁸ |
+| ML-DSA-44 | 128 | libcrux-ml-dsa 0.0.12² | 122.2 | 35.4 | 2,420 | 1,312 | 3,732 | stateless³ |
+| ML-DSA-65 | 192 | libcrux-ml-dsa 0.0.12² | 205.3 | 61.8 | 3,309 | 1,952 | 5,261 | stateless³ |
+| Falcon-512 | 128 | fn-dsa 0.4.0⁴ | 141.0 | 16.0 | 666 | 897 | 1,563 | stateless³ |
+| Falcon-1024 | 256 | fn-dsa 0.4.0⁴ | 283.6 | 31.0 | 1,280 | 1,793 | 3,073 | stateless³ |
+| SLH-DSA-SHA2-128s | 128 | slh-dsa 0.2.0⁵ | 100,638 | 99.3 | 7,856 | 32 | 7,888 | 2^64⁶ |
+| Yukon shrincspl-us | 127 | this repo (src/yukon)⁷ | 193,530 | 151.7 | 2,803 | 16 | 2,819 | 2^40⁸ |
 
 1. Claimed classical security: the level each parameter set is designed to match (128, 192 or 256 bits, like AES key search; 127 bits for Yukon, its proven bound). Published cryptanalytic estimates for the lattice schemes are close to, and sometimes slightly below, these targets.
 2. Path on this CPU: NEON SHAKE x4 + portable arithmetic (AVX2 on x86-64).

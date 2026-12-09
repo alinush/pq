@@ -5,11 +5,20 @@
 //! 32 bytes, read as four little-endian words `a[0..4]` (bit `i` of the 256-bit answer is bit
 //! `i % 64` of `a[i / 64]`).
 
+use super::sha256x::{PAD64, compress_n};
 use sha2::block_api::compress256;
 
 /// The model's random oracle `H`: `64·k` bytes (`k ≥ 1`) to 32 bytes.
 pub trait Oracle {
     fn hash(&mut self, input: &[u8]) -> [u8; 32];
+
+    /// Hash several independent one-block inputs, in order. An implementation may
+    /// overlap them; the answers must be the same as calling [`Oracle::hash`] on each.
+    fn hash_blocks(&mut self, inputs: &[[u8; 64]], out: &mut [[u8; 32]]) {
+        for (i, o) in inputs.iter().zip(out) {
+            *o = self.hash(i);
+        }
+    }
 }
 
 /// `H(x) = SHA-256(x)` (FIPS 180-4, with padding). Feeds the blocks straight to the
@@ -33,12 +42,37 @@ impl Oracle for Sha256 {
         pad[0] = 0x80;
         pad[56..].copy_from_slice(&(8 * input.len() as u64).to_be_bytes());
         compress256(&mut st, &[pad]);
-        let mut out = [0u8; 32];
-        for (o, w) in out.chunks_exact_mut(4).zip(st) {
-            o.copy_from_slice(&w.to_be_bytes());
-        }
-        out
+        digest(&st)
     }
+
+    /// Interleaves up to four hashes on the SHA unit (`sha256x`).
+    fn hash_blocks(&mut self, inputs: &[[u8; 64]], out: &mut [[u8; 32]]) {
+        fn go<const N: usize>(inputs: &[[u8; 64]], out: &mut [[u8; 32]]) {
+            let mut st = [IV; N];
+            compress_n(&mut st, inputs.try_into().unwrap());
+            compress_n(&mut st, &[PAD64; N]);
+            for (o, s) in out.iter_mut().zip(&st) {
+                *o = digest(s);
+            }
+        }
+        for (i, o) in inputs.chunks(4).zip(out.chunks_mut(4)) {
+            match i.len() {
+                4 => go::<4>(i, o),
+                3 => go::<3>(i, o),
+                2 => go::<2>(i, o),
+                _ => go::<1>(i, o),
+            }
+        }
+    }
+}
+
+#[inline]
+fn digest(st: &[u32; 8]) -> [u8; 32] {
+    let mut out = [0u8; 32];
+    for (o, w) in out.chunks_exact_mut(4).zip(st) {
+        o.copy_from_slice(&w.to_be_bytes());
+    }
+    out
 }
 
 /// A 256-bit oracle answer as little-endian words.
@@ -152,8 +186,77 @@ fn bytes<const N: usize, const W: usize>(w: &[u64; W]) -> [u8; N] {
 }
 
 #[inline]
-fn words(a: &[u8; 32]) -> Ans {
+pub(crate) fn words(a: &[u8; 32]) -> Ans {
     core::array::from_fn(|i| u64::from_le_bytes(a[8 * i..8 * i + 8].try_into().unwrap()))
+}
+
+/// `wireCircuit 1` input with one or two nodes.
+#[inline]
+#[allow(clippy::too_many_arguments)]
+fn circuit_input(
+    kind: u64,
+    layer: u64,
+    word1: u64,
+    idx1: u64,
+    idx2: u64,
+    step: u64,
+    nodes: &[Node],
+) -> [u8; 64] {
+    let mut w = [0u64; 8];
+    let mut mask = 0;
+    for (i, n) in nodes.iter().enumerate() {
+        mask |= (n.hi as u64) << i;
+        w[2 + 2 * i] = n.lo as u64;
+        w[3 + 2 * i] = (n.lo >> 64) as u64;
+    }
+    w[0] = hdr0(TAG_CIRCUIT, kind, layer, idx1, idx2, step, mask);
+    w[1] = word1;
+    bytes::<64, 8>(&w)
+}
+
+/// Input of `wireF` (one WOTS+C chain step).
+#[inline]
+pub(crate) fn f_input(
+    layer: usize,
+    tree: u64,
+    leaf: usize,
+    chain: usize,
+    step: usize,
+    nd: Node,
+) -> [u8; 64] {
+    circuit_input(
+        KIND_F_HT,
+        layer as u64,
+        tree,
+        leaf as u64,
+        chain as u64,
+        step as u64,
+        &[nd],
+    )
+}
+
+/// Input of `wireBgsGuard` (one guard-chain step).
+#[inline]
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn bgs_guard_input(
+    pos: u64,
+    layer: usize,
+    owner: usize,
+    depth: usize,
+    idx: usize,
+    step: usize,
+    nd: Node,
+) -> [u8; 64] {
+    let w1 = bgs_word1(pos, owner as u64);
+    circuit_input(
+        KIND_BGS_GUARD,
+        layer as u64,
+        w1,
+        idx as u64,
+        depth as u64,
+        step as u64,
+        &[nd],
+    )
 }
 
 /// Typed access to the oracle, one method per hash-input constructor of `Wire.lean`.
@@ -180,16 +283,17 @@ impl<O: Oracle> Hasher<'_, O> {
         step: u64,
         nodes: &[Node],
     ) -> Ans {
-        let mut w = [0u64; 8];
-        let mut mask = 0;
-        for (i, n) in nodes.iter().enumerate() {
-            mask |= (n.hi as u64) << i;
-            w[2 + 2 * i] = n.lo as u64;
-            w[3 + 2 * i] = (n.lo >> 64) as u64;
-        }
-        w[0] = hdr0(TAG_CIRCUIT, kind, layer, idx1, idx2, step, mask);
-        w[1] = word1;
-        self.h1(&w)
+        words(
+            &self
+                .oracle
+                .hash(&circuit_input(kind, layer, word1, idx1, idx2, step, nodes)),
+        )
+    }
+
+    /// Hash independent one-block inputs together (see [`Oracle::hash_blocks`]).
+    #[inline]
+    pub fn batch(&mut self, inputs: &[[u8; 64]], out: &mut [[u8; 32]]) {
+        self.oracle.hash_blocks(inputs, out)
     }
 
     /// `wireRep`: call `j + 2` of a repeated node, hashing the previous answer `x`.
@@ -235,28 +339,6 @@ impl<O: Oracle> Hasher<'_, O> {
             x = self.rep(kind, layer, word1, idx1, idx2, j, &x);
         }
         x
-    }
-
-    /// `wireF`: one WOTS+C chain step.
-    #[inline]
-    pub fn f(
-        &mut self,
-        layer: usize,
-        tree: u64,
-        leaf: usize,
-        chain: usize,
-        step: usize,
-        nd: Node,
-    ) -> Ans {
-        self.circuit(
-            KIND_F_HT,
-            layer as u64,
-            tree,
-            leaf as u64,
-            chain as u64,
-            step as u64,
-            &[nd],
-        )
     }
 
     /// `htNodeHashM`: hypertree Merkle node with `extra` repeat calls.

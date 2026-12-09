@@ -21,6 +21,7 @@
 mod codec;
 mod codes;
 mod scheme;
+mod sha256x;
 mod tables;
 mod wire;
 

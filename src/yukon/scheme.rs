@@ -27,30 +27,6 @@ fn split_sk(sk: &[u8; SECRET_KEY_BYTES]) -> (u128, u128) {
     )
 }
 
-/// `chainRed` / `htChainM`: `steps` WOTS+C chain steps from step `start`.
-#[inline]
-#[allow(clippy::too_many_arguments)]
-fn ht_chain<O: Oracle>(
-    h: &mut Hasher<O>,
-    ly: usize,
-    tree: u64,
-    lf: usize,
-    c: usize,
-    start: usize,
-    steps: usize,
-    mut nd: Node,
-) -> Node {
-    for st in start..start + steps {
-        let a = h.f(ly, tree, lf, c, st, nd);
-        nd = if st == 0 {
-            step1_node(&a)
-        } else {
-            chain_node(&a)
-        };
-    }
-    nd
-}
-
 /// `bgsGuardRed` / `bgsGuardChainM`: `steps` guard-chain steps from step `start`.
 #[inline]
 #[allow(clippy::too_many_arguments)]
@@ -74,6 +50,117 @@ fn bgs_guard_chain<O: Oracle>(
         };
     }
     nd
+}
+
+/// Most chains advanced together: the 47 independent guard chains of BGS verification.
+const MAX_JOBS: usize = 48;
+
+/// One chain in a lockstep batch: `left` more steps from step `step`, on `nd`. If the chain
+/// reaches step `save_at`, the node there is kept in `mid`.
+#[derive(Clone, Copy)]
+struct Job {
+    step: usize,
+    left: usize,
+    nd: Node,
+    save_at: usize,
+    mid: Option<Node>,
+}
+
+impl Job {
+    fn new(start: usize, steps: usize, nd: Node) -> Self {
+        Job {
+            step: start,
+            left: steps,
+            nd,
+            save_at: usize::MAX,
+            mid: None,
+        }
+    }
+
+    fn saving(mut self, at: usize) -> Self {
+        self.save_at = at;
+        self
+    }
+}
+
+/// Run independent hash chains in lockstep: each round hashes the next step of every
+/// unfinished chain in one [`Hasher::batch`], so the SHA unit overlaps them. Makes exactly
+/// the queries of running each chain alone. `input(j, step, nd)` builds job `j`'s query;
+/// `reduce(j, step, answer)` turns the answer into the next node.
+fn run_chains<O: Oracle>(
+    h: &mut Hasher<O>,
+    jobs: &mut [Job],
+    input: impl Fn(usize, usize, Node) -> [u8; 64],
+    reduce: impl Fn(usize, usize, &Ans) -> Node,
+) {
+    assert!(jobs.len() <= MAX_JOBS);
+    let mut inputs = [[0u8; 64]; MAX_JOBS];
+    let mut out = [[0u8; 32]; MAX_JOBS];
+    let mut idx = [0usize; MAX_JOBS];
+    loop {
+        let mut n = 0;
+        for (j, job) in jobs.iter_mut().enumerate() {
+            if job.step == job.save_at && job.mid.is_none() {
+                job.mid = Some(job.nd);
+            }
+            if job.left > 0 {
+                inputs[n] = input(j, job.step, job.nd);
+                idx[n] = j;
+                n += 1;
+            }
+        }
+        if n == 0 {
+            return;
+        }
+        h.batch(&inputs[..n], &mut out[..n]);
+        for (&j, o) in idx[..n].iter().zip(&out[..n]) {
+            let job = &mut jobs[j];
+            job.nd = reduce(j, job.step, &words(o));
+            job.step += 1;
+            job.left -= 1;
+        }
+    }
+}
+
+/// `htChainM` for the chains of one leaf: job `c` is chain `c`.
+fn ht_chains<O: Oracle>(h: &mut Hasher<O>, ly: usize, tree: u64, lf: usize, jobs: &mut [Job]) {
+    run_chains(
+        h,
+        jobs,
+        |c, st, nd| f_input(ly, tree, lf, c, st, nd),
+        |_, st, a| {
+            if st == 0 {
+                step1_node(a)
+            } else {
+                chain_node(a)
+            }
+        },
+    );
+}
+
+/// `bgsGuardChainM` for several nodes of one owner at depth `depth`: job `j` is node `node[j]`.
+#[allow(clippy::too_many_arguments)]
+fn bgs_guard_chains<O: Oracle>(
+    h: &mut Hasher<O>,
+    pos: u64,
+    ri: usize,
+    owner: usize,
+    depth: usize,
+    node: &[usize],
+    jobs: &mut [Job],
+) {
+    run_chains(
+        h,
+        jobs,
+        |j, st, nd| bgs_guard_input(pos, ri, owner, depth, node[j], st, nd),
+        |_, st, a| {
+            if ri == 11 && depth == 2 && st == 0 {
+                step1_node(a)
+            } else {
+                chain_node(a)
+            }
+        },
+    );
 }
 
 /// Level-by-level layer-3 Merkle heap (`L3Heap`): `levels[0]` holds the 512 leaves,
@@ -112,22 +199,21 @@ impl<O: Oracle> Signer<'_, O> {
         mids: &mut Vec<Node>,
     ) -> Node {
         let a = self.leaf_coeffs(ly, tree, lf);
-        let max = HT_W[ly] - 1;
-        let mut ends = [Node::default(); 22];
-        for (c, end) in ends.iter_mut().enumerate().take(HT_L[ly]) {
-            let s = Node::seed(pis_start(&a, c));
-            *end = match digits {
-                None => ht_chain(&mut self.h, ly, tree, lf, c, 0, max, s),
-                Some(d) => {
-                    let pre = max - d[c] as usize;
-                    let mid = ht_chain(&mut self.h, ly, tree, lf, c, 0, pre, s);
-                    mids.push(mid);
-                    ht_chain(&mut self.h, ly, tree, lf, c, pre, d[c] as usize, mid)
-                }
-            };
+        let (l, max) = (HT_L[ly], HT_W[ly] - 1);
+        let mut jobs: [Job; 22] = core::array::from_fn(|c| {
+            let job = Job::new(0, max, Node::seed(pis_start(&a, c)));
+            match digits {
+                Some(d) if c < l => job.saving(max - d[c] as usize),
+                _ => job,
+            }
+        });
+        ht_chains(&mut self.h, ly, tree, lf, &mut jobs[..l]);
+        if digits.is_some() {
+            mids.extend(jobs[..l].iter().map(|j| j.mid.unwrap()));
         }
+        let ends: [Node; 22] = core::array::from_fn(|c| jobs[c].nd);
         let e = ht_leaf_extra(ly);
-        merkle_node(e, &self.h.wots_leaf(e, ly, tree, lf, &ends[..HT_L[ly]]))
+        merkle_node(e, &self.h.wots_leaf(e, ly, tree, lf, &ends[..l]))
     }
 
     /// `htPadLeafM`: an unused leaf position (`lf ≥ htN`), reduced to a Merkle node.
@@ -311,19 +397,17 @@ impl<O: Oracle> Signer<'_, O> {
         } else {
             // `htLeafSkipM`: only the chain prefixes; layer 3's auth path is in the heap.
             let a = self.leaf_coeffs(3, 0, lf);
-            for (c, &d) in digits.iter().enumerate().take(HT_L[3]) {
-                let s = Node::seed(pis_start(&a, c));
-                mids.push(ht_chain(
-                    &mut self.h,
-                    3,
-                    0,
-                    lf,
-                    c,
-                    0,
-                    HT_W[3] - 1 - d as usize,
-                    s,
-                ));
-            }
+            let mut jobs: Vec<Job> = (0..HT_L[3])
+                .map(|c| {
+                    Job::new(
+                        0,
+                        HT_W[3] - 1 - digits[c] as usize,
+                        Node::seed(pis_start(&a, c)),
+                    )
+                })
+                .collect();
+            ht_chains(&mut self.h, 3, 0, lf, &mut jobs);
+            mids.extend(jobs.iter().map(|j| j.nd));
             let auth_mid = (1..8).map(|k| heap.levels[k][(lf >> k) ^ 1]).collect();
             (auth_mid, (Node::default(), Node::default()))
         };
@@ -338,36 +422,6 @@ impl<O: Oracle> Signer<'_, O> {
             merkle,
             next,
         })
-    }
-
-    /// `bgsGuardWithSave`: a guard chain of `cap` steps, saving the node `save` steps
-    /// before its end.
-    #[allow(clippy::too_many_arguments)]
-    fn bgs_guard_with_save(
-        &mut self,
-        pos: u64,
-        ri: usize,
-        owner: usize,
-        depth: usize,
-        idx: usize,
-        cap: usize,
-        save: Option<usize>,
-        nd: Node,
-    ) -> (Node, Option<Node>) {
-        let h = &mut self.h;
-        match save {
-            None => (
-                bgs_guard_chain(h, pos, ri, owner, depth, idx, 0, cap, nd),
-                None,
-            ),
-            Some(v) => {
-                let mid = bgs_guard_chain(h, pos, ri, owner, depth, idx, 0, cap - v, nd);
-                (
-                    bgs_guard_chain(h, pos, ri, owner, depth, idx, cap - v, v, mid),
-                    Some(mid),
-                )
-            }
-        }
     }
 
     /// `bgsBuildOwnerM`: returns the owner's top pair (root and 0 in round 0, the two
@@ -387,27 +441,24 @@ impl<O: Oracle> Signer<'_, O> {
         let mut guard = None;
         let mut cur: Vec<Node> = if ri == 11 {
             // `bgsRound11LeavesM`: 2 PRF calls, 4 leaves guarded at depth 2.
-            let d2 = digs[2] as usize;
-            let mut leaves = Vec::with_capacity(4);
+            let cap = bgs_round_cap(11, 2);
+            let mut seeds = [0u128; 4];
             for p in 0..2 {
                 let prf = self.h.prf_bgs(pos, 11, owner, p, self.sk_seed);
-                for (lf, s) in [(2 * p, lo128(&prf)), (2 * p + 1, hi128(&prf))] {
-                    let save = (active == Some(lf)).then_some(d2);
-                    let (e, g) = self.bgs_guard_with_save(
-                        pos,
-                        11,
-                        owner,
-                        2,
-                        lf,
-                        bgs_round_cap(11, 2),
-                        save,
-                        Node::seed(s),
-                    );
-                    leaves.push(e);
-                    guard = g.or(guard);
-                }
+                seeds[2 * p] = lo128(&prf);
+                seeds[2 * p + 1] = hi128(&prf);
             }
-            leaves
+            let mut jobs: [Job; 4] = core::array::from_fn(|lf| {
+                let job = Job::new(0, cap, Node::seed(seeds[lf]));
+                if active == Some(lf) {
+                    job.saving(cap - digs[2] as usize)
+                } else {
+                    job
+                }
+            });
+            bgs_guard_chains(&mut self.h, pos, 11, owner, 2, &[0, 1, 2, 3], &mut jobs);
+            guard = active.and_then(|lf| jobs[lf].mid);
+            jobs.iter().map(|j| j.nd).collect()
         } else {
             // `bgsRoundGLLeavesM`: leaf `lf` merges the chain ends of child `(owner % 16) * 16 + lf`.
             (0..16)
@@ -426,12 +477,31 @@ impl<O: Oracle> Signer<'_, O> {
             let d = depth_l - 1 - k;
             let cap = bgs_round_cap(ri, d);
             let sib_pos = active.map(|al| (al >> k) ^ 1);
-            let mut saved = None;
-            for (j, nd) in cur.iter_mut().enumerate() {
-                let save = (sib_pos == Some(j)).then_some(digs[d] as usize);
-                let (e, mid) = self.bgs_guard_with_save(pos, ri, owner, d, j, cap, save, *nd);
-                *nd = e;
-                saved = mid.or(saved);
+            let mut jobs: Vec<Job> = cur
+                .iter()
+                .enumerate()
+                .map(|(j, &nd)| {
+                    let job = Job::new(0, cap, nd);
+                    if sib_pos == Some(j) {
+                        job.saving(cap - digs[d] as usize)
+                    } else {
+                        job
+                    }
+                })
+                .collect();
+            const NODES: [usize; 16] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15];
+            bgs_guard_chains(
+                &mut self.h,
+                pos,
+                ri,
+                owner,
+                d,
+                &NODES[..jobs.len()],
+                &mut jobs,
+            );
+            let saved = sib_pos.and_then(|j| jobs.get(j)?.mid);
+            for (nd, job) in cur.iter_mut().zip(&jobs) {
+                *nd = job.nd;
             }
             if !(ri != 0 && d == 0) {
                 let extra = bgs_node_extra(ri, d);
@@ -670,30 +740,73 @@ impl<O: Oracle> Verifier<'_, O> {
     fn bgs_verify_fts(&mut self, gd: &Digest, p: &ParsedSig) -> (Node, Node) {
         let pos = gd.pos();
         let h = &mut self.h;
+        let edge_off = |ri: usize| match ri {
+            0 => 0,
+            11 => 44,
+            _ => 4 + 4 * (ri - 1),
+        };
+        // Every chain that starts from signature data rather than from the previous round:
+        // the sibling guard chain at each depth of each round, and round 11's leaf guard.
+        // They are independent, so they are hashed together up front. `sib[ri][d]`.
+        let mut jobs = Vec::with_capacity(47);
+        let mut meta = Vec::with_capacity(47); // (round, owner, depth, node index)
+        for ri in 0..BGS_ROUNDS {
+            let depth_l = bgs_round_l(ri);
+            let ds = gd.round_digits(ri);
+            let (ow, mut idx) = (gd.owner(ri), gd.leaf(ri));
+            if ri == 11 {
+                let d2 = ds[2] as usize;
+                jobs.push(Job::new(bgs_round_cap(11, 2) - d2, d2, p.step1[0]));
+                meta.push((11, ow, 2, idx));
+            }
+            for k in 0..depth_l {
+                let d = depth_l - 1 - k;
+                let ed = ds[d] as usize;
+                jobs.push(Job::new(
+                    bgs_round_cap(ri, d) - ed,
+                    ed,
+                    p.chains[edge_off(ri) + d],
+                ));
+                meta.push((ri, ow, d, idx ^ 1));
+                idx /= 2;
+            }
+        }
+        run_chains(
+            h,
+            &mut jobs,
+            |j, st, nd| {
+                let (ri, ow, d, node) = meta[j];
+                bgs_guard_input(pos, ri, ow, d, node, st, nd)
+            },
+            |j, st, a| {
+                let (ri, _, d, _) = meta[j];
+                if ri == 11 && d == 2 && st == 0 {
+                    step1_node(a)
+                } else {
+                    chain_node(a)
+                }
+            },
+        );
+        let mut done = jobs.iter().map(|j| j.nd);
+
+        // The rest is one dependency chain, round 0 depending on round 1 and so on.
         let mut child = (Node::default(), Node::default());
+        let mut sib = [[Node::default(); 4]; BGS_ROUNDS];
+        let mut leaf11 = Node::default();
+        for (ri, s) in sib.iter_mut().enumerate() {
+            if ri == 11 {
+                leaf11 = done.next().unwrap();
+            }
+            for k in 0..bgs_round_l(ri) {
+                s[bgs_round_l(ri) - 1 - k] = done.next().unwrap();
+            }
+        }
         for ri in (0..BGS_ROUNDS).rev() {
             // `bgsVerifyRoundM`.
             let depth_l = bgs_round_l(ri);
-            let ds = gd.round_digits(ri);
             let (ow, lf) = (gd.owner(ri), gd.leaf(ri));
-            let edge_off = match ri {
-                0 => 0,
-                11 => 44,
-                _ => 4 + 4 * (ri - 1),
-            };
             let mut cur = if ri == 11 {
-                let d2 = ds[2] as usize;
-                bgs_guard_chain(
-                    h,
-                    pos,
-                    11,
-                    ow,
-                    2,
-                    lf,
-                    bgs_round_cap(11, 2) - d2,
-                    d2,
-                    p.step1[0],
-                )
+                leaf11
             } else {
                 chain_node(&h.bgs_merge(pos, ri, ow, lf, child.0, child.1))
             };
@@ -702,20 +815,8 @@ impl<O: Oracle> Verifier<'_, O> {
             let mut out = None;
             for k in 0..depth_l {
                 let d = depth_l - 1 - k;
-                let cap = bgs_round_cap(ri, d);
-                let ed = ds[d] as usize;
-                let g_cur = bgs_guard_chain(h, pos, ri, ow, d, idx, 0, cap, cur);
-                let g_sib = bgs_guard_chain(
-                    h,
-                    pos,
-                    ri,
-                    ow,
-                    d,
-                    idx ^ 1,
-                    cap - ed,
-                    ed,
-                    p.chains[edge_off + d],
-                );
+                let g_cur = bgs_guard_chain(h, pos, ri, ow, d, idx, 0, bgs_round_cap(ri, d), cur);
+                let g_sib = sib[ri][d];
                 let (l, r) = if idx % 2 == 0 {
                     (g_cur, g_sib)
                 } else {
@@ -778,8 +879,8 @@ impl<O: Oracle> Verifier<'_, O> {
         // `htVerifyChainsM`.
         let s1 = step1_idx(ly, &digits);
         let mut off = HT_CHAIN_OFF[ly];
-        let mut ends = [Node::default(); 22];
-        for (c, end) in ends.iter_mut().enumerate().take(HT_L[ly]) {
+        let mut jobs = [Job::new(0, 0, Node::default()); 22];
+        for (c, job) in jobs.iter_mut().enumerate().take(HT_L[ly]) {
             let mid = if c == s1 {
                 p.step1[1 + ly]
             } else {
@@ -787,8 +888,10 @@ impl<O: Oracle> Verifier<'_, O> {
                 p.chains[off - 1]
             };
             let d = digits[c] as usize;
-            *end = ht_chain(h, ly, tree, lf, c, HT_W[ly] - 1 - d, d, mid);
+            *job = Job::new(HT_W[ly] - 1 - d, d, mid);
         }
+        ht_chains(h, ly, tree, lf, &mut jobs[..HT_L[ly]]);
+        let ends: [Node; 22] = core::array::from_fn(|c| jobs[c].nd);
         let e = ht_leaf_extra(ly);
         let leaf = merkle_node(e, &h.wots_leaf(e, ly, tree, lf, &ends[..HT_L[ly]]));
         // `htVerifyClimbM`.
