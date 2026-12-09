@@ -30,6 +30,10 @@ fn-dsa = "=0.4.0"
 # or ARMv8 SHA2 instructions (AArch64) through the `sha2` crate.
 slh-dsa = "=0.2.0"
 getrandom = "0.3"
+# FAEST (v2 specification), from the FAEST team (AIT). AVX2 + PCLMULQDQ field arithmetic
+# on x86-64 when the build target has them (target-cpu=native); AES through `aes`.
+faest = "=0.3.0"
+rand_core_010 = { package = "rand_core", version = "0.10" }
 rand_core_06 = { package = "rand_core", version = "0.6", features = ["getrandom"] }
 
 # ML-DSA (FIPS 204), Cryspen libcrux (formally verified). Runtime dispatch picks

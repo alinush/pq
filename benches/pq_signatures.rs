@@ -20,6 +20,7 @@ const MESSAGE: &[u8; 64] = b"pq-signature-bench: the 64-byte message that every 
 const FN_DSA_VERSION: &str = "0.4.0";
 const LIBCRUX_ML_DSA_VERSION: &str = "0.0.12";
 const SLH_DSA_VERSION: &str = "0.2.0";
+const FAEST_VERSION: &str = "0.3.0";
 
 struct Config {
     iterations: usize,
@@ -69,6 +70,18 @@ const FALCON_SECURITY: Security = Security {
     assumptions: "NTRU ∧ NTRU-SIS ∧ SHAKE-256 is a random oracle",
 };
 
+const FAEST128_SECURITY: Security = Security {
+    notion: "EUF-CMA",
+    model: "QROM",
+    assumptions: "AES-128 is a PRF ∧ SHAKE128 is a random oracle",
+};
+
+const FAEST192_SECURITY: Security = Security {
+    notion: "EUF-CMA",
+    model: "QROM",
+    assumptions: "AES-192 is a PRF ∧ SHAKE256 is a random oracle",
+};
+
 const SLH_DSA_SECURITY: Security = Security {
     notion: "EUF-CMA, ≤ 2^64 signatures",
     model: "QROM",
@@ -94,6 +107,10 @@ fn main() {
         bench_fndsa("Falcon-512", FN_DSA_LOGN_512, 128, &cfg),
         bench_fndsa("Falcon-1024", FN_DSA_LOGN_1024, 256, &cfg),
         bench_slh_dsa_sha2_128s(&cfg),
+        bench_faest_128s(&cfg),
+        bench_faest_128f(&cfg),
+        bench_faest_192s(&cfg),
+        bench_faest_192f(&cfg),
         bench_yukon(&cfg),
     ];
     let report = report(&measured, &cfg);
@@ -369,6 +386,128 @@ fn bench_slh_dsa_sha2_128s(cfg: &Config) -> Measured {
     }
 }
 
+/// Hands out bytes drawn from the OS beforehand, so a randomized signer's RNG calls do not
+/// include an OS call inside the timer (as for ML-DSA and SLH-DSA).
+struct PreDrawn {
+    bytes: [u8; 64],
+    used: usize,
+}
+
+impl rand_core_010::TryRng for PreDrawn {
+    type Error = core::convert::Infallible;
+    fn try_next_u32(&mut self) -> Result<u32, Self::Error> {
+        let mut b = [0u8; 4];
+        self.try_fill_bytes(&mut b)?;
+        Ok(u32::from_le_bytes(b))
+    }
+    fn try_next_u64(&mut self) -> Result<u64, Self::Error> {
+        let mut b = [0u8; 8];
+        self.try_fill_bytes(&mut b)?;
+        Ok(u64::from_le_bytes(b))
+    }
+    fn try_fill_bytes(&mut self, dst: &mut [u8]) -> Result<(), Self::Error> {
+        let end = self.used + dst.len();
+        assert!(end <= self.bytes.len(), "PreDrawn: out of bytes");
+        dst.copy_from_slice(&self.bytes[self.used..end]);
+        self.used = end;
+        Ok(())
+    }
+}
+
+impl rand_core_010::TryCryptoRng for PreDrawn {}
+
+fn pre_drawn() -> PreDrawn {
+    PreDrawn {
+        bytes: os_random(),
+        used: 0,
+    }
+}
+
+/// FAEST (v2) through the `faest` crate. The "unpacked" signing key keeps the
+/// message-independent witness, computed once per key (untimed, like key generation).
+/// Signing is randomized, with the randomness drawn before the timer starts.
+macro_rules! bench_faest {
+    ($fn:ident, $name:literal, $sk:ty, $usk:ty, $sig:ty, $bits:literal, $security:expr, $slow:literal) => {
+        fn $fn(cfg: &Config) -> Measured {
+            use faest::signature::SignatureEncoding;
+            use faest::{ByteEncoding, Keypair, KeypairGenerator, RandomizedSigner, Verifier};
+            let sk = <$sk>::generate(&mut pre_drawn());
+            let usk = <$usk>::from(&sk);
+            let vk = sk.verifying_key();
+            // Signing and verifying take milliseconds: fewer samples (20 for "s", 100 for "f").
+            let n = if $slow { cfg.slow_iterations } else { (cfg.iterations / 10).max(cfg.slow_iterations) };
+            let w = cfg.warmups.min(2);
+            let sign_stats = measure(n, w, |_| pre_drawn(), |mut rng| {
+                let sig: $sig = usk.sign_with_rng(&mut rng, MESSAGE);
+                black_box(sig);
+            });
+            let sig: $sig = usk.sign_with_rng(&mut pre_drawn(), MESSAGE);
+            let verify_stats = measure(n, w, |_| (), |()| {
+                vk.verify(MESSAGE, black_box(&sig)).expect(concat!($name, " verify failed"));
+            });
+            assert!(vk.verify(b"other message", &sig).is_err(), concat!($name, " accepted a wrong message"));
+            let path = cpu_path(
+                ("AVX2 + PCLMULQDQ field arithmetic", "portable field arithmetic"),
+                "portable field arithmetic; ARMv8 AES instructions",
+                "avx2",
+            );
+            Measured {
+                scheme: $name,
+                security_bits: $bits,
+                implementation: format!("faest {FAEST_VERSION}"),
+                path_note: format!("On this CPU: {path}. FAEST v2; the current spec (v3) has 10–21% smaller signatures."),
+                sign: sign_stats,
+                verify: verify_stats,
+                sig_bytes: sig.to_bytes().len(),
+                pk_bytes: vk.to_bytes().len(),
+                budget: "stateless",
+                security: $security,
+            }
+        }
+    };
+}
+
+bench_faest!(
+    bench_faest_128s,
+    "FAEST-128s",
+    faest::FAEST128sSigningKey,
+    faest::FAEST128sUnpackedSigningKey,
+    faest::FAEST128sSignature,
+    128,
+    FAEST128_SECURITY,
+    true
+);
+bench_faest!(
+    bench_faest_128f,
+    "FAEST-128f",
+    faest::FAEST128fSigningKey,
+    faest::FAEST128fUnpackedSigningKey,
+    faest::FAEST128fSignature,
+    128,
+    FAEST128_SECURITY,
+    false
+);
+bench_faest!(
+    bench_faest_192s,
+    "FAEST-192s",
+    faest::FAEST192sSigningKey,
+    faest::FAEST192sUnpackedSigningKey,
+    faest::FAEST192sSignature,
+    192,
+    FAEST192_SECURITY,
+    true
+);
+bench_faest!(
+    bench_faest_192f,
+    "FAEST-192f",
+    faest::FAEST192fSigningKey,
+    faest::FAEST192fUnpackedSigningKey,
+    faest::FAEST192fSignature,
+    192,
+    FAEST192_SECURITY,
+    false
+);
+
 /// Describe the code path taken on this CPU. On x86-64 the choice depends on the runtime
 /// feature `x86_feature` (`avx2` or `sha`); on AArch64 it is fixed by the build.
 fn cpu_path(
@@ -597,13 +736,14 @@ fn report(rows: &[Measured], cfg: &Config) -> String {
     let mut out = String::new();
     out.push_str("## Post-quantum signature benchmark (Rust only)\n\n");
     out.push_str(&format!(
-        "`{}`, {}, `{}`, `-C target-cpu=native`, one thread. Mean of {} runs per operation ({} for SLH-DSA and Yukon signing). \
+        "`{}`, {}, `{}`, `-C target-cpu=native`, one thread. Mean of {} runs per operation ({} for SLH-DSA and Yukon signing and for FAEST-s, {} for FAEST-f). \
 Every scheme signs the same 64-byte message.\n\n",
         env::consts::ARCH,
         cpu_model(),
         rustc_version(),
         cfg.iterations,
         cfg.slow_iterations,
+        (cfg.iterations / 10).max(cfg.slow_iterations),
     ));
 
     // Footnotes are numbered in order of first use; identical notes share a number.

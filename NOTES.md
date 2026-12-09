@@ -19,6 +19,9 @@ Details behind the README.
 - **Falcon:** `fn-dsa` (Pornin). AVX2 on x86-64; native floating point, no NEON-specific code, on AArch64.
 - **SLH-DSA:** `slh-dsa` (RustCrypto). SHA-256 through `sha2`, which uses SHA-NI or the ARMv8 SHA2 instructions. It caches the state after the padded `PK.seed` block, so most hash calls cost one compression.
 
+- **FAEST:** `faest` (AIT, the FAEST team), which implements the v2 specification; the current spec (v3, NIST round 3) has 10–21% smaller signatures and similar speed, but has no Rust implementation yet. Field arithmetic uses AVX2 + PCLMULQDQ on x86-64 when the build enables them (it does, with `target-cpu=native`); on AArch64 it is portable, so this crate is about 4–6× slower there than the team's optimized C (spec v3, Table 9.1: FAEST-128s signs in 4.8 ms on an Apple M1). The benchmark uses the "unpacked" signing key, which stores the message-independent witness (computed once per key, untimed), and randomized signing with randomness drawn before the timer. FAEST-s runs use 20 samples, FAEST-f 100.
+- **FAEST security** (spec v3, §1 and §10): EUF-CMA with a ROM proof and a tight QROM proof. The proof needs AES-λ to be pseudorandom (the public key is AES under the secret key of public inputs, and AES-CTR is the PRG) and SHAKE (SHAKE128 for λ = 128, SHAKE256 otherwise) to be a random oracle. No algebraic or lattice assumption.
+
 ## Yukon shrincspl-us
 
 The shrincspl-us competition defines an entry as three RV64IM programs (keygen, sign, verify) with Lean proofs of security and cost. The current top entry, `M167_2832` (shrincs.golf commit `a7e549c`), also ships a Lean functional specification, `Scheme.lean` (`keygenIdeal`, `signIdeal`, `verifyIdeal`), which its programs are proved to refine. `src/yukon` ports it:
