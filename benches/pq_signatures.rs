@@ -598,10 +598,13 @@ fn badness(xs: &[f64], lower_is_better: bool, log: bool) -> Vec<f64> {
 
 /// `text` colored by badness `t`, as GitHub math (`$\color{#rrggbb}{\text{...}}$`).
 fn paint(text: &str, t: f64, on: bool) -> String {
-    if on {
-        format!("$\\color{{{}}}{{\\text{{{text}}}}}$", gradient(t))
-    } else {
+    if !on {
         text.to_string()
+    } else if let Some(e) = text.strip_prefix("2^") {
+        // `^` is only allowed in math mode: typeset the power as math.
+        format!("$\\color{{{}}}{{2^{{{e}}}}}$", gradient(t))
+    } else {
+        format!("$\\color{{{}}}{{\\text{{{text}}}}}$", gradient(t))
     }
 }
 
