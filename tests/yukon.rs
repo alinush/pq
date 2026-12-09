@@ -159,3 +159,13 @@ fn rejects_garbage_like_reference() {
         assert!(!check_verify(&key(seed as u8), &pk, &sig).0);
     }
 }
+
+#[test]
+fn sign_bytes_round_trip() {
+    let sk = key(9);
+    let pk = yukon::keygen(&sk);
+    let msg = b"pq-signature-bench benchmark message v1";
+    let sig = yukon::sign_bytes(&sk, msg).expect("sign");
+    assert!(yukon::verify_bytes(msg, &pk, &sig));
+    assert!(!yukon::verify_bytes(b"other message", &pk, &sig));
+}

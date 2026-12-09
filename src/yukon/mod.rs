@@ -64,6 +64,22 @@ pub fn verify(msg: &Message, pk: &PublicKey, sig: &Signature) -> bool {
     verify_with(&mut Sha256, msg, pk, sig)
 }
 
+/// Sign a message of any length: hash-then-sign, signing `SHA-256(msg)`. M167_2832 itself
+/// signs exactly 32 bytes; this adds one hash and needs SHA-256 to be collision resistant.
+pub fn sign_bytes(sk: &SecretKey, msg: &[u8]) -> Option<Box<Signature>> {
+    sign(sk, &prehash(msg))
+}
+
+/// Verify a signature made by [`sign_bytes`].
+pub fn verify_bytes(msg: &[u8], pk: &PublicKey, sig: &Signature) -> bool {
+    verify(&prehash(msg), pk, sig)
+}
+
+fn prehash(msg: &[u8]) -> Message {
+    use sha2::Digest;
+    sha2::Sha256::digest(msg).into()
+}
+
 /// [`keygen`] with another instantiation of the oracle.
 pub fn keygen_with<O: Oracle>(oracle: &mut O, sk: &SecretKey) -> PublicKey {
     scheme::keygen(oracle, sk)

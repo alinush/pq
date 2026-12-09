@@ -7,7 +7,7 @@ Details behind the README.
 - **Timing:** each operation is timed alone with `std::time::Instant`, on one thread. The report gives the mean. Key generation is not timed.
 - **Samples:** 1,000 per operation by default; 20 for SLH-DSA and Yukon signing (`--slow-iterations`), after up to 20 untimed warmups (2 for the slow ones).
 - **Build:** `cargo bench` profile with `opt-level = 3`, fat LTO, one codegen unit, and `-C target-cpu=native` (`.cargo/config.toml`). Crate versions are pinned with `=`, `Cargo.lock` is committed, and `rust-toolchain.toml` pins rustc.
-- **Message:** a fixed 39-byte message with an empty context string; FN-DSA uses `DOMAIN_NONE` with raw hashing (`HASH_ID_RAW`). Yukon signs 32-byte messages, fixed by the shrincspl-us rules.
+- **Message:** a fixed 39-byte message with an empty context string; FN-DSA uses `DOMAIN_NONE` with raw hashing (`HASH_ID_RAW`). Yukon signs SHA-256(message), since `M167_2832` signs exactly 32 bytes (`sign_bytes`); each Yukon signing sample uses a fresh random 39-byte message, because its deterministic signing time depends on the message. The 39 bytes are just the length of the benchmark string.
 - **Randomness:** ML-DSA (hedged) and SLH-DSA (hedged, FIPS 205 `opt_rand`) take signing randomness as an argument, drawn before the timer starts. `fn-dsa` reads its seed from the OS RNG inside `sign`, so one `getrandom` call is included in its signing time.
 - **Checks:** every run verifies each scheme's own signature and checks it rejects a signature over a different message.
 - **Not measured:** key generation, memory use, batching, multi-core throughput.

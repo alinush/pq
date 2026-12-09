@@ -472,33 +472,32 @@ fn bench_yukon(cfg: &Config) -> Measured {
     let sk = os_random::<{ yukon::SECRET_KEY_BYTES }>();
     let pk = yukon::keygen(&sk);
 
-    // Signing is deterministic; sign a fresh random 32-byte message each time
-    // (drawn before the timer starts).
+    // Messages of any length are signed as SHA-256(message) (`sign_bytes`), so Yukon signs
+    // the same 39-byte message as the other schemes. Signing is deterministic and its time
+    // depends on the message, so each signing sample uses a fresh random message of that
+    // length (drawn before the timer starts); verification uses the shared message.
     let sign_stats = measure(
         cfg.slow_iterations,
         cfg.warmups.min(2),
-        |_| os_random::<{ yukon::MESSAGE_BYTES }>(),
+        |_| os_random::<{ MESSAGE.len() }>(),
         |m| {
-            black_box(yukon::sign(&sk, &m).expect("Yukon sign"));
+            black_box(yukon::sign_bytes(&sk, &m).expect("Yukon sign"));
         },
     );
-    let msg = os_random::<{ yukon::MESSAGE_BYTES }>();
-    let sig = yukon::sign(&sk, &msg).expect("Yukon sign");
+    let sig = yukon::sign_bytes(&sk, MESSAGE).expect("Yukon sign");
     let verify_stats = measure(
         cfg.iterations,
         cfg.warmups,
         |_| (),
         |()| {
             assert!(
-                yukon::verify(&msg, &pk, black_box(&sig)),
+                yukon::verify_bytes(MESSAGE, &pk, black_box(&sig)),
                 "Yukon verify failed"
             );
         },
     );
-    let mut other = msg;
-    other[0] ^= 1;
     assert!(
-        !yukon::verify(&other, &pk, &sig),
+        !yukon::verify_bytes(b"other message", &pk, &sig),
         "Yukon accepted a wrong message"
     );
 
@@ -518,7 +517,7 @@ fn bench_yukon(cfg: &Config) -> Measured {
         path_note: format!(
             "M167_2832, the top entry of Yukon's shrincspl-us competition (shrincs.golf commit {}), ported to native Rust from its \
 Lean specification and tested to match its own RISC-V programs byte for byte. Its proof assumes an abstract random oracle; \
-here H = SHA-256 ({sha}), our choice. Messages are 32 bytes, fixed by the competition rules.",
+here H = SHA-256 ({sha}), our choice. M167_2832 signs 32 bytes; the 39-byte message is signed as SHA-256(message).",
             &yukon::SOURCE_COMMIT[..7]
         ),
         sign: sign_stats,
