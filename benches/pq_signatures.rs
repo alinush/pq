@@ -702,11 +702,11 @@ fn badness(xs: &[f64], lower_is_better: bool, log: bool) -> Vec<f64> {
         .fold((f64::MAX, f64::MIN), |(l, h), x| (l.min(x), h.max(x)));
     xs.iter()
         .map(|&x| {
-            let t = if hi > lo {
-                (f(x) - lo) / (hi - lo)
-            } else {
-                0.0
-            };
+            // All equal: nothing to tell apart, so all green.
+            if hi <= lo {
+                return 0.0;
+            }
+            let t = (f(x) - lo) / (hi - lo);
             if lower_is_better { t } else { 1.0 - t }
         })
         .collect()
@@ -759,68 +759,81 @@ Every scheme signs the same 64-byte message.\n\n",
     let bits = mark(
         "The level each parameter set targets; for Yukon, the bound shrincspl-us requires entries to prove.",
     );
-    out.push_str(&format!("| Scheme | Security (bits){bits} | Implementation | Sign (µs) | Verify (µs) | Sig (B) | PK (B) | Sig + PK (B) | Max sigs/key |\n"));
-    out.push_str("|---|---:|---|---:|---:|---:|---:|---:|---|\n");
-    // Per-column badness: higher security and more signatures per key are better; for
-    // everything else, smaller is better.
-    let col = |f: &dyn Fn(&Measured) -> f64, lower: bool, log: bool| {
-        badness(&rows.iter().map(f).collect::<Vec<_>>(), lower, log)
-    };
-    // Max signatures/key: no limit (stateless) is green; capped schemes go from yellow
-    // (largest cap) to red (smallest).
-    let caps: Vec<f64> = rows
-        .iter()
-        .filter_map(|r| r.budget.strip_prefix("2^"))
-        .map(|e| e.parse().unwrap())
-        .collect();
-    let cap_badness = badness(&caps, false, false);
-    let mut next_cap = cap_badness.iter();
-    let max_sigs: Vec<f64> = rows
-        .iter()
-        .map(|r| {
-            if r.budget.starts_with("2^") {
-                0.5 + 0.5 * next_cap.next().unwrap()
-            } else {
-                0.0
-            }
-        })
-        .collect();
-    let cols = [
-        col(&|r| r.security_bits as f64, false, false),
-        col(&|r| r.sign.mean, true, true),
-        col(&|r| r.verify.mean, true, true),
-        col(&|r| r.sig_bytes as f64, true, true),
-        col(&|r| r.pk_bytes as f64, true, true),
-        col(&|r| (r.sig_bytes + r.pk_bytes) as f64, true, true),
-        max_sigs,
-    ];
-    for (i, r) in rows.iter().enumerate() {
-        let path = mark(&r.path_note);
-        let cells = [
-            r.security_bits.to_string(),
-            us(r.sign.mean),
-            us(r.verify.mean),
-            commas(r.sig_bytes as u64),
-            commas(r.pk_bytes as u64),
-            commas((r.sig_bytes + r.pk_bytes) as u64),
-            r.budget.to_string(),
-        ];
-        let c: Vec<String> = cells
+    // One table per security level; colors compare schemes within a table. Yukon's
+    // 127 bits goes with 128.
+    for (level, lo, hi) in [(128, 0, 128), (192, 129, 192), (256, 193, u32::MAX)] {
+        let group: Vec<&Measured> = rows
             .iter()
-            .zip(&cols)
-            .map(|(t, b)| paint(t, b[i], cfg.color))
+            .filter(|r| (lo..=hi).contains(&r.security_bits))
             .collect();
-        out.push_str(&format!(
-            "| {} | {} | {}{path} | {} | {} | {} | {} | {} | {} |\n",
-            r.scheme, c[0], r.implementation, c[1], c[2], c[3], c[4], c[5], c[6],
-        ));
+        if group.is_empty() {
+            continue;
+        }
+        out.push_str(&format!("### {level}-bit security\n\n"));
+        out.push_str(&format!("| Scheme | Security (bits){bits} | Implementation | Sign (µs) | Verify (µs) | Sig (B) | PK (B) | Sig + PK (B) | Max sigs/key |\n"));
+        out.push_str("|---|---:|---|---:|---:|---:|---:|---:|---|\n");
+        // Per-column badness: higher security and more signatures per key are better; for
+        // everything else, smaller is better.
+        let col = |f: &dyn Fn(&Measured) -> f64, lower: bool, log: bool| {
+            badness(&group.iter().map(|r| f(r)).collect::<Vec<_>>(), lower, log)
+        };
+        // Max signatures/key: no limit (stateless) is green; capped schemes go from yellow
+        // (largest cap) to red (smallest).
+        let caps: Vec<f64> = group
+            .iter()
+            .filter_map(|r| r.budget.strip_prefix("2^"))
+            .map(|e| e.parse().unwrap())
+            .collect();
+        let cap_badness = badness(&caps, false, false);
+        let mut next_cap = cap_badness.iter();
+        let max_sigs: Vec<f64> = group
+            .iter()
+            .map(|r| {
+                if r.budget.starts_with("2^") {
+                    0.5 + 0.5 * next_cap.next().unwrap()
+                } else {
+                    0.0
+                }
+            })
+            .collect();
+        let cols = [
+            col(&|r| r.security_bits as f64, false, false),
+            col(&|r| r.sign.mean, true, true),
+            col(&|r| r.verify.mean, true, true),
+            col(&|r| r.sig_bytes as f64, true, true),
+            col(&|r| r.pk_bytes as f64, true, true),
+            col(&|r| (r.sig_bytes + r.pk_bytes) as f64, true, true),
+            max_sigs,
+        ];
+        for (i, r) in group.iter().enumerate() {
+            let path = mark(&r.path_note);
+            let cells = [
+                r.security_bits.to_string(),
+                us(r.sign.mean),
+                us(r.verify.mean),
+                commas(r.sig_bytes as u64),
+                commas(r.pk_bytes as u64),
+                commas((r.sig_bytes + r.pk_bytes) as u64),
+                r.budget.to_string(),
+            ];
+            let c: Vec<String> = cells
+                .iter()
+                .zip(&cols)
+                .map(|(t, b)| paint(t, b[i], cfg.color))
+                .collect();
+            out.push_str(&format!(
+                "| {} | {} | {}{path} | {} | {} | {} | {} | {} | {} |\n",
+                r.scheme, c[0], r.implementation, c[1], c[2], c[3], c[4], c[5], c[6],
+            ));
+        }
+        out.push('\n');
     }
 
     let rom = mark(
         "ROM: random oracle, classical queries. QROM: queries in quantum superposition too, so quantum attacks are covered.",
     );
     out.push_str(&format!(
-        "\n### Security assumptions\n\n| Scheme | Proven notion | Proof model{rom} | Assumptions (all must hold) |\n|---|---|---|---|\n"
+        "### Security assumptions\n\n| Scheme | Proven notion | Proof model{rom} | Assumptions (all must hold) |\n|---|---|---|---|\n"
     ));
     for r in rows {
         out.push_str(&format!(

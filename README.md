@@ -36,18 +36,30 @@ The scheme does not fix a hash function. We instantiate it with SHA-256. Each of
 
 ARM64 Linux VM on Apple silicon. CI runs it on GitHub's x86-64 and ARM64 runners. Colors go from green (best in the column) to red (worst): log scale for timings and sizes.
 
+### 128-bit security
+
 | Scheme | Security (bits) | Sign (µs) | Verify (µs) | Sig (B) | PK (B) | Sig + PK (B) | Max sigs/key |
 |---|---:|---:|---:|---:|---:|---:|---|
-| ML-DSA-44 | $\color{#cf242e}{\text{128}}$ | $\color{#2da44e}{\text{107.5}}$ | $\color{#40a44a}{\text{26.0}}$ | $\color{#b8a632}{\text{2,420}}$ | $\color{#d0382e}{\text{1,312}}$ | $\color{#aea634}{\text{3,732}}$ | $\color{#2da44e}{\text{stateless}}$ |
-| ML-DSA-65 | $\color{#d3a72c}{\text{192}}$ | $\color{#43a44a}{\text{173.1}}$ | $\color{#54a546}{\text{42.9}}$ | $\color{#d4a32c}{\text{3,309}}$ | $\color{#cf222e}{\text{1,952}}$ | $\color{#d49d2c}{\text{5,261}}$ | $\color{#2da44e}{\text{stateless}}$ |
-| Falcon-512 | $\color{#cf242e}{\text{128}}$ | $\color{#3aa44b}{\text{142.9}}$ | $\color{#2da44e}{\text{16.4}}$ | $\color{#2da44e}{\text{666}}$ | $\color{#d14d2d}{\text{897}}$ | $\color{#2da44e}{\text{1,563}}$ | $\color{#2da44e}{\text{stateless}}$ |
-| Falcon-1024 | $\color{#2da44e}{\text{256}}$ | $\color{#59a545}{\text{284.2}}$ | $\color{#47a449}{\text{31.3}}$ | $\color{#73a540}{\text{1,280}}$ | $\color{#cf272e}{\text{1,793}}$ | $\color{#91a63a}{\text{3,073}}$ | $\color{#2da44e}{\text{stateless}}$ |
-| SLH-DSA-SHA2-128s | $\color{#cf242e}{\text{128}}$ | $\color{#d03a2e}{\text{87,997}}$ | $\color{#70a540}{\text{87.2}}$ | $\color{#d1592d}{\text{7,856}}$ | $\color{#5da544}{\text{32}}$ | $\color{#d26e2d}{\text{7,888}}$ | $\color{#d4a72c}{2^{64}}$ |
-| FAEST-128s | $\color{#cf242e}{\text{128}}$ | $\color{#d26b2d}{\text{22,753}}$ | $\color{#d0452d}{\text{21,534}}$ | $\color{#d3892c}{\text{4,506}}$ | $\color{#5da544}{\text{32}}$ | $\color{#caa72e}{\text{4,538}}$ | $\color{#2da44e}{\text{stateless}}$ |
-| FAEST-128f | $\color{#cf242e}{\text{128}}$ | $\color{#d49a2c}{\text{6,111}}$ | $\color{#d2732d}{\text{5,177}}$ | $\color{#d2712d}{\text{5,924}}$ | $\color{#5da544}{\text{32}}$ | $\color{#d38f2c}{\text{5,956}}$ | $\color{#2da44e}{\text{stateless}}$ |
-| FAEST-192s | $\color{#d3a72c}{\text{192}}$ | $\color{#d03d2e}{\text{81,203}}$ | $\color{#cf222e}{\text{63,994}}$ | $\color{#d03a2e}{\text{11,260}}$ | $\color{#79a53e}{\text{48}}$ | $\color{#d0432e}{\text{11,308}}$ | $\color{#2da44e}{\text{stateless}}$ |
-| FAEST-192f | $\color{#d3a72c}{\text{192}}$ | $\color{#d26b2d}{\text{22,700}}$ | $\color{#d14c2d}{\text{17,556}}$ | $\color{#cf222e}{\text{14,948}}$ | $\color{#79a53e}{\text{48}}$ | $\color{#cf222e}{\text{14,996}}$ | $\color{#2da44e}{\text{stateless}}$ |
-| Yukon shrincspl-us | $\color{#cf222e}{\text{127}}$ | $\color{#cf222e}{\text{172,322}}$ | $\color{#82a63d}{\text{136.1}}$ | $\color{#c7a72f}{\text{2,803}}$ | $\color{#2da44e}{\text{16}}$ | $\color{#84a63c}{\text{2,819}}$ | $\color{#cf222e}{2^{40}}$ |
+| ML-DSA-44 | $\color{#2da44e}{\text{128}}$ | $\color{#2da44e}{\text{109.6}}$ | $\color{#4aa548}{\text{29.1}}$ | $\color{#d4a12c}{\text{2,420}}$ | $\color{#cf222e}{\text{1,312}}$ | $\color{#d49d2c}{\text{3,732}}$ | $\color{#2da44e}{\text{stateless}}$ |
+| Falcon-512 | $\color{#2da44e}{\text{128}}$ | $\color{#38a44c}{\text{140.7}}$ | $\color{#2da44e}{\text{15.6}}$ | $\color{#2da44e}{\text{666}}$ | $\color{#d0392e}{\text{897}}$ | $\color{#2da44e}{\text{1,563}}$ | $\color{#2da44e}{\text{stateless}}$ |
+| SLH-DSA-SHA2-128s | $\color{#2da44e}{\text{128}}$ | $\color{#d0392e}{\text{88,830}}$ | $\color{#80a53d}{\text{93.0}}$ | $\color{#cf222e}{\text{7,856}}$ | $\color{#62a543}{\text{32}}$ | $\color{#cf222e}{\text{7,888}}$ | $\color{#d4a72c}{2^{64}}$ |
+| FAEST-128s | $\color{#2da44e}{\text{128}}$ | $\color{#d2692d}{\text{23,472}}$ | $\color{#cf222e}{\text{20,840}}$ | $\color{#d15e2d}{\text{4,506}}$ | $\color{#62a543}{\text{32}}$ | $\color{#d27d2d}{\text{4,538}}$ | $\color{#2da44e}{\text{stateless}}$ |
+| FAEST-128f | $\color{#2da44e}{\text{128}}$ | $\color{#d3992c}{\text{6,307}}$ | $\color{#d1562d}{\text{5,150}}$ | $\color{#d0402e}{\text{5,924}}$ | $\color{#62a543}{\text{32}}$ | $\color{#d1502d}{\text{5,956}}$ | $\color{#2da44e}{\text{stateless}}$ |
+| Yukon shrincspl-us | $\color{#cf222e}{\text{127}}$ | $\color{#cf222e}{\text{165,994}}$ | $\color{#91a63a}{\text{133.4}}$ | $\color{#d3912c}{\text{2,803}}$ | $\color{#2da44e}{\text{16}}$ | $\color{#a7a635}{\text{2,819}}$ | $\color{#cf222e}{2^{40}}$ |
+
+### 192-bit security
+
+| Scheme | Security (bits) | Sign (µs) | Verify (µs) | Sig (B) | PK (B) | Sig + PK (B) | Max sigs/key |
+|---|---:|---:|---:|---:|---:|---:|---|
+| ML-DSA-65 | $\color{#2da44e}{\text{192}}$ | $\color{#2da44e}{\text{177.7}}$ | $\color{#2da44e}{\text{44.2}}$ | $\color{#2da44e}{\text{3,309}}$ | $\color{#cf222e}{\text{1,952}}$ | $\color{#2da44e}{\text{5,261}}$ | $\color{#2da44e}{\text{stateless}}$ |
+| FAEST-192s | $\color{#2da44e}{\text{192}}$ | $\color{#cf222e}{\text{79,041}}$ | $\color{#cf222e}{\text{63,935}}$ | $\color{#d1542d}{\text{11,260}}$ | $\color{#2da44e}{\text{48}}$ | $\color{#d26a2d}{\text{11,308}}$ | $\color{#2da44e}{\text{stateless}}$ |
+| FAEST-192f | $\color{#2da44e}{\text{192}}$ | $\color{#d1582d}{\text{22,706}}$ | $\color{#d1502d}{\text{17,927}}$ | $\color{#cf222e}{\text{14,948}}$ | $\color{#2da44e}{\text{48}}$ | $\color{#cf222e}{\text{14,996}}$ | $\color{#2da44e}{\text{stateless}}$ |
+
+### 256-bit security
+
+| Scheme | Security (bits) | Sign (µs) | Verify (µs) | Sig (B) | PK (B) | Sig + PK (B) | Max sigs/key |
+|---|---:|---:|---:|---:|---:|---:|---|
+| Falcon-1024 | $\color{#2da44e}{\text{256}}$ | $\color{#2da44e}{\text{273.4}}$ | $\color{#2da44e}{\text{31.0}}$ | $\color{#2da44e}{\text{1,280}}$ | $\color{#2da44e}{\text{1,793}}$ | $\color{#2da44e}{\text{3,073}}$ | $\color{#2da44e}{\text{stateless}}$ |
 
 ## Security assumptions
 
