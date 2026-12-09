@@ -50,7 +50,7 @@ ARM64 Linux VM on Apple silicon. CI runs it on GitHub's x86-64 and ARM64 runners
 | SLH-DSA-SHA2-128s | EUF-CMA, ≤ 2^64 sigs | QROM | SHA-256 is a random oracle |
 | Yukon shrincspl-us | SUF-CMA, ≤ 2^40 sigs | classical ROM | SHA-256 is a random oracle |
 
-The generated report has footnotes with details.
+The generated report has footnotes with details; see also [NOTES.md](NOTES.md).
 
 ## References
 
