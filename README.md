@@ -22,13 +22,14 @@ Single-threaded; reports the mean. Key generation is not timed.
 
 ## Yukon shrincspl-us
 
-[shrincspl-us](https://www.yukon.org/shrincspl-us) is Yukon's competition for the smallest stateless hash-based signature; its [rules](https://github.com/Layr-Labs/shrincs.golf/blob/main/RULES.md) fix the message and key sizes and a cost model for hashing. `src/yukon` is a native Rust port of the current top entry, `M167_2832` (with 2,803 byte signatures), from its Lean specification (`Scheme.lean` in [shrincs.golf](https://github.com/Layr-Labs/shrincs.golf) `a7e549c`).
+[shrincspl-us](https://www.yukon.org/shrincspl-us) is the best submission on the Yukon competition for the smallest stateless hash-based signature
+(see [rules](https://github.com/Layr-Labs/shrincs.golf/blob/main/RULES.md) and a [Lean specification in`Scheme.lean`](https://github.com/Layr-Labs/shrincs.golf) `a7e549c`).
 
-`cargo test --release` checks that it matches `M167_2832`'s own RISC-V programs (`yukon/images`, run by an interpreter in `tests/reference`) byte for byte: same keys, signatures, verdicts and hash queries.
+`cargo test --release` checks that our Rust implementation matches the Yukon submission's own RISC-V programs byte for byte: same keys and signatures.
 
-`M167_2832` does not fix a hash function: its programs call an abstract `HASH`, which its proof models as a random oracle. We instantiate it with SHA-256. Each of Yukon's hash inputs is exactly 64 bytes, so SHA-256 padding adds a second compression. SLH-DSA's typical hash call costs 1: its first block (the padded public seed) is precomputed once, and the rest fits in one block with padding. That is the main reason Yukon verifies slower than SLH-DSA.
+The scheme does not fix a hash function. We instantiate it with SHA-256. Each of Yukon's hash inputs is exactly 64 bytes, so SHA-256 padding adds a second compression. SLH-DSA's typical hash call costs 1: its first block (the padded public seed) is precomputed once, and the rest fits in one block with padding. That is the main reason Yukon verifies slower than SLH-DSA.
 
-`M167_2832` signs exactly 32 bytes; to sign the same 64-byte benchmark message as the other schemes, we sign SHA-256(message).
+`M167_2832` signs exactly 32 bytes; to sign the same 64-byte benchmark message as the other schemes, we sign `SHA-256(message)`.
 
 ## Sample run
 
