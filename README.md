@@ -60,8 +60,8 @@ ARM64 Linux VM on Apple silicon. CI runs it on GitHub's x86-64 and ARM64 runners
 
 | Scheme | Sign (µs) | Verify (µs) | Sig (B) | PK (B) | Sig + PK (B) | Max sigs/key |
 |---|---:|---:|---:|---:|---:|---|
-| Falcon-1024 | $\color{#38a44c}{\text{274.9}}$ | $\color{#2da44e}{\text{31.1}}$ | $\color{#2da44e}{\text{1,280}}$ | $\color{#d03b2e}{\text{1,793}}$ | $\color{#2da44e}{\text{3,073}}$ | $\color{#2da44e}{\text{stateless}}$ |
 | ML-DSA-87 | $\color{#2da44e}{\text{218.8}}$ | $\color{#4ba548}{\text{66.9}}$ | $\color{#b5a632}{\text{4,627}}$ | $\color{#cf222e}{\text{2,592}}$ | $\color{#aaa634}{\text{7,219}}$ | $\color{#2da44e}{\text{stateless}}$ |
+| Falcon-1024 | $\color{#38a44c}{\text{274.9}}$ | $\color{#2da44e}{\text{31.1}}$ | $\color{#2da44e}{\text{1,280}}$ | $\color{#d03b2e}{\text{1,793}}$ | $\color{#2da44e}{\text{3,073}}$ | $\color{#2da44e}{\text{stateless}}$ |
 | SLH-DSA-SHA2-256s | $\color{#cf222e}{\text{165,743}}$ | $\color{#7ea53d}{\text{244.3}}$ | $\color{#cf222e}{\text{29,792}}$ | $\color{#45a449}{\text{64}}$ | $\color{#cf222e}{\text{29,856}}$ | $\color{#d4a72c}{2^{64}}$ |
 | FAEST-256s | $\color{#cf242e}{\text{159,205}}$ | $\color{#cf222e}{\text{148,979}}$ | $\color{#d0412e}{\text{20,696}}$ | $\color{#2da44e}{\text{48}}$ | $\color{#d14d2d}{\text{20,744}}$ | $\color{#2da44e}{\text{stateless}}$ |
 | FAEST-256f | $\color{#d1582d}{\text{42,610}}$ | $\color{#d1502d}{\text{34,047}}$ | $\color{#cf2c2e}{\text{26,548}}$ | $\color{#2da44e}{\text{48}}$ | $\color{#d0302e}{\text{26,596}}$ | $\color{#2da44e}{\text{stateless}}$ |
