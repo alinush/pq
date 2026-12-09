@@ -560,7 +560,7 @@ fn report(rows: &[Measured], cfg: &Config) -> String {
     let mut out = String::new();
     out.push_str("## Post-quantum signature benchmark (Rust only)\n\n");
     out.push_str(&format!(
-        "- Architecture: `{}` / `{}`\n- CPU: {}\n- Compiler: `{}`, `cargo bench` profile (opt-level 3, fat LTO, 1 codegen unit), no `target-cpu` flag\n- Samples: {} per operation ({} for SLH-DSA and Yukon signing), after {} untimed warmups (2 for SLH-DSA and Yukon signing); single thread; key generation is not timed\n\n",
+        "- Architecture: `{}` / `{}`\n- CPU: {}\n- Compiler: `{}`, `cargo bench` profile (opt-level 3, fat LTO, 1 codegen unit), `-C target-cpu=native`\n- Samples: {} per operation ({} for SLH-DSA and Yukon signing), after {} untimed warmups (2 for SLH-DSA and Yukon signing); single thread; key generation is not timed\n\n",
         env::consts::ARCH,
         env::consts::OS,
         cpu_model(),

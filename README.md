@@ -11,7 +11,7 @@ A Rust-only benchmark for a bunch of PQ schemes.
 | SLH-DSA-SHA2-128s | [`slh-dsa`](https://crates.io/crates/slh-dsa) 0.2.0 | SHA-NI | ARMv8 SHA2 |
 | Yukon shrincspl-us | this repo (`src/yukon`) | SHA-NI | ARMv8 SHA2 |
 
-Acceleration is detected at run time. Versions and the toolchain are pinned.
+Built with `-C target-cpu=native` (`.cargo/config.toml`). Versions and the toolchain are pinned.
 
 ## Run
 
@@ -32,12 +32,12 @@ ARM64 Linux VM on Apple silicon. CI runs it on GitHub's x86-64 and ARM64 runners
 
 | Scheme | Security (bits) | Sign (µs) | Verify (µs) | Sig (B) | PK (B) | Sig + PK (B) | Max sigs/key |
 |---|---:|---:|---:|---:|---:|---:|---|
-| ML-DSA-44 | 128 | 122.2 | 35.4 | 2,420 | 1,312 | 3,732 | stateless |
-| ML-DSA-65 | 192 | 205.3 | 61.8 | 3,309 | 1,952 | 5,261 | stateless |
-| Falcon-512 | 128 | 141.0 | 16.0 | 666 | 897 | 1,563 | stateless |
-| Falcon-1024 | 256 | 283.6 | 31.0 | 1,280 | 1,793 | 3,073 | stateless |
-| SLH-DSA-SHA2-128s | 128 | 100,638 | 99.3 | 7,856 | 32 | 7,888 | 2^64 |
-| Yukon shrincspl-us | 127 | 193,530 | 151.7 | 2,803 | 16 | 2,819 | 2^40 |
+| ML-DSA-44 | 128 | 115.1 | 27.5 | 2,420 | 1,312 | 3,732 | stateless |
+| ML-DSA-65 | 192 | 183.7 | 42.8 | 3,309 | 1,952 | 5,261 | stateless |
+| Falcon-512 | 128 | 143.4 | 15.6 | 666 | 897 | 1,563 | stateless |
+| Falcon-1024 | 256 | 279.6 | 31.3 | 1,280 | 1,793 | 3,073 | stateless |
+| SLH-DSA-SHA2-128s | 128 | 85,504 | 84.7 | 7,856 | 32 | 7,888 | 2^64 |
+| Yukon shrincspl-us | 127 | 184,736 | 133.0 | 2,803 | 16 | 2,819 | 2^40 |
 
 ## Security assumptions
 
