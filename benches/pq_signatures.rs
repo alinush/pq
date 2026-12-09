@@ -14,7 +14,7 @@ use fn_dsa::{
 use libcrux_ml_dsa::{KEY_GENERATION_RANDOMNESS_SIZE, SIGNING_RANDOMNESS_SIZE};
 use rand_core_06::OsRng;
 
-const MESSAGE: &[u8] = b"pq-signature-bench benchmark message v1";
+const MESSAGE: &[u8; 64] = b"pq-signature-bench: the 64-byte message that every scheme signs.";
 
 /// Crate versions, kept in sync with the `=` pins in Cargo.toml.
 const FN_DSA_VERSION: &str = "0.4.0";
@@ -473,7 +473,7 @@ fn bench_yukon(cfg: &Config) -> Measured {
     let pk = yukon::keygen(&sk);
 
     // Messages of any length are signed as SHA-256(message) (`sign_bytes`), so Yukon signs
-    // the same 39-byte message as the other schemes. Signing is deterministic and its time
+    // the same 64-byte message as the other schemes. Signing is deterministic and its time
     // depends on the message, so each signing sample uses a fresh random message of that
     // length (drawn before the timer starts); verification uses the shared message.
     let sign_stats = measure(
@@ -517,7 +517,7 @@ fn bench_yukon(cfg: &Config) -> Measured {
         path_note: format!(
             "M167_2832, the top entry of Yukon's shrincspl-us competition (shrincs.golf commit {}), ported to native Rust from its \
 Lean specification and tested to match its own RISC-V programs byte for byte. Its proof assumes an abstract random oracle; \
-here H = SHA-256 ({sha}), our choice. M167_2832 signs 32 bytes; the 39-byte message is signed as SHA-256(message).",
+here H = SHA-256 ({sha}), our choice. M167_2832 signs 32 bytes; the 64-byte message is signed as SHA-256(message).",
             &yukon::SOURCE_COMMIT[..7]
         ),
         sign: sign_stats,

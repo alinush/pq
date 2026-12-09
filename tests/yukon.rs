@@ -164,7 +164,7 @@ fn rejects_garbage_like_reference() {
 fn sign_bytes_round_trip() {
     let sk = key(9);
     let pk = yukon::keygen(&sk);
-    let msg = b"pq-signature-bench benchmark message v1";
+    let msg = b"pq-signature-bench: the 64-byte message that every scheme signs.";
     let sig = yukon::sign_bytes(&sk, msg).expect("sign");
     assert!(yukon::verify_bytes(msg, &pk, &sig));
     assert!(!yukon::verify_bytes(b"other message", &pk, &sig));

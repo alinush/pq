@@ -28,7 +28,7 @@ Single-threaded; reports the mean. Key generation is not timed.
 
 `M167_2832` does not fix a hash function: its programs call an abstract `HASH`, which its proof models as a random oracle. We instantiate it with SHA-256. Each of Yukon's hash inputs is exactly 64 bytes, so SHA-256 padding adds a second compression. SLH-DSA's typical hash call costs 1: its first block (the padded public seed) is precomputed once, and the rest fits in one block with padding. That is the main reason Yukon verifies slower than SLH-DSA.
 
-`M167_2832` signs exactly 32 bytes; to sign the same 39-byte benchmark message as the other schemes, we sign SHA-256(message).
+`M167_2832` signs exactly 32 bytes; to sign the same 64-byte benchmark message as the other schemes, we sign SHA-256(message).
 
 ## Sample run
 
@@ -36,12 +36,12 @@ ARM64 Linux VM on Apple silicon. CI runs it on GitHub's x86-64 and ARM64 runners
 
 | Scheme | Security (bits) | Sign (µs) | Verify (µs) | Sig (B) | PK (B) | Sig + PK (B) | Max sigs/key |
 |---|---:|---:|---:|---:|---:|---:|---|
-| ML-DSA-44 | $\color{#cf242e}{\text{128}}$ | $\color{#2da44e}{\text{107.5}}$ | $\color{#7ca53e}{\text{26.0}}$ | $\color{#d4a12c}{\text{2,420}}$ | $\color{#d0382e}{\text{1,312}}$ | $\color{#d49d2c}{\text{3,732}}$ | $\color{#2da44e}{\text{stateless}}$ |
-| ML-DSA-65 | $\color{#d3a72c}{\text{192}}$ | $\color{#43a44a}{\text{173.8}}$ | $\color{#caa72e}{\text{42.7}}$ | $\color{#d37f2d}{\text{3,309}}$ | $\color{#cf222e}{\text{1,952}}$ | $\color{#d2652d}{\text{5,261}}$ | $\color{#2da44e}{\text{stateless}}$ |
-| Falcon-512 | $\color{#cf242e}{\text{128}}$ | $\color{#3aa44b}{\text{143.6}}$ | $\color{#2da44e}{\text{15.7}}$ | $\color{#2da44e}{\text{666}}$ | $\color{#d14d2d}{\text{897}}$ | $\color{#2da44e}{\text{1,563}}$ | $\color{#2da44e}{\text{stateless}}$ |
-| Falcon-1024 | $\color{#2da44e}{\text{256}}$ | $\color{#59a545}{\text{286.2}}$ | $\color{#9aa638}{\text{31.5}}$ | $\color{#85a63c}{\text{1,280}}$ | $\color{#cf272e}{\text{1,793}}$ | $\color{#b8a732}{\text{3,073}}$ | $\color{#2da44e}{\text{stateless}}$ |
-| SLH-DSA-SHA2-128s | $\color{#cf242e}{\text{128}}$ | $\color{#d03e2e}{\text{85,296}}$ | $\color{#d1532d}{\text{89.0}}$ | $\color{#cf222e}{\text{7,856}}$ | $\color{#5da544}{\text{32}}$ | $\color{#cf222e}{\text{7,888}}$ | $\color{#d4a72c}{2^{64}}$ |
-| Yukon shrincspl-us | $\color{#cf222e}{\text{127}}$ | $\color{#cf222e}{\text{185,164}}$ | $\color{#cf222e}{\text{132.3}}$ | $\color{#d3912c}{\text{2,803}}$ | $\color{#2da44e}{\text{16}}$ | $\color{#a7a635}{\text{2,819}}$ | $\color{#cf222e}{2^{40}}$ |
+| ML-DSA-44 | $\color{#cf242e}{\text{128}}$ | $\color{#2da44e}{\text{112.3}}$ | $\color{#7ea53e}{\text{26.0}}$ | $\color{#d4a12c}{\text{2,420}}$ | $\color{#d0382e}{\text{1,312}}$ | $\color{#d49d2c}{\text{3,732}}$ | $\color{#2da44e}{\text{stateless}}$ |
+| ML-DSA-65 | $\color{#d3a72c}{\text{192}}$ | $\color{#40a44a}{\text{171.6}}$ | $\color{#cba72e}{\text{42.8}}$ | $\color{#d37f2d}{\text{3,309}}$ | $\color{#cf222e}{\text{1,952}}$ | $\color{#d2652d}{\text{5,261}}$ | $\color{#2da44e}{\text{stateless}}$ |
+| Falcon-512 | $\color{#cf242e}{\text{128}}$ | $\color{#38a44c}{\text{142.9}}$ | $\color{#2da44e}{\text{15.5}}$ | $\color{#2da44e}{\text{666}}$ | $\color{#d14d2d}{\text{897}}$ | $\color{#2da44e}{\text{1,563}}$ | $\color{#2da44e}{\text{stateless}}$ |
+| Falcon-1024 | $\color{#2da44e}{\text{256}}$ | $\color{#57a545}{\text{287.0}}$ | $\color{#9ba638}{\text{31.4}}$ | $\color{#85a63c}{\text{1,280}}$ | $\color{#cf272e}{\text{1,793}}$ | $\color{#b8a732}{\text{3,073}}$ | $\color{#2da44e}{\text{stateless}}$ |
+| SLH-DSA-SHA2-128s | $\color{#cf242e}{\text{128}}$ | $\color{#d03e2e}{\text{85,160}}$ | $\color{#d1562d}{\text{87.0}}$ | $\color{#cf222e}{\text{7,856}}$ | $\color{#5da544}{\text{32}}$ | $\color{#cf222e}{\text{7,888}}$ | $\color{#d4a72c}{2^{64}}$ |
+| Yukon shrincspl-us | $\color{#cf222e}{\text{127}}$ | $\color{#cf222e}{\text{185,273}}$ | $\color{#cf222e}{\text{132.2}}$ | $\color{#d3912c}{\text{2,803}}$ | $\color{#2da44e}{\text{16}}$ | $\color{#a7a635}{\text{2,819}}$ | $\color{#cf222e}{2^{40}}$ |
 
 ## Security assumptions
 
