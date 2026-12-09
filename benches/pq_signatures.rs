@@ -107,6 +107,13 @@ const YUKON_SECURITY: Security = Security {
     assumptions: "SHA-256 is a random oracle",
 };
 
+/// The stateless path is SLH-DSA with other parameters; the same proof applies.
+const SHRINCS_SECURITY: Security = Security {
+    notion: "EUF-CMA, ≤ 2^40 signatures",
+    model: "QROM",
+    assumptions: "SHA-256 is a random oracle",
+};
+
 struct Stats {
     /// Arithmetic mean latency in µs.
     mean: f64,
@@ -131,6 +138,7 @@ fn main() {
         bench_slh_dsa::<slh_dsa::Sha2_192s>("SLH-DSA-SHA2-192s", 24, 192, SLH_DSA_SECURITY, &cfg),
         bench_slh_dsa::<slh_dsa::Sha2_256s>("SLH-DSA-SHA2-256s", 32, 256, SLH_DSA_SECURITY, &cfg),
         bench_yukon(&cfg),
+        bench_shrincs(&cfg),
         bench_faest_128f(&cfg),
         bench_faest_128s(&cfg),
         bench_faest_192f(&cfg),
@@ -173,8 +181,8 @@ fn args() -> Config {
                 println!(
                     "Usage: cargo bench -- [--iterations N] [--slow-iterations N] [--warmups N] [--output PATH] [--no-color]\n\n\
                      --iterations       samples per operation for fast schemes (default 1000)\n\
-                     --slow-iterations  samples for SLH-DSA and Yukon signing (default 20)\n\
-                     --warmups          untimed warmup calls per operation (default 20; 2 for SLH-DSA and Yukon signing)\n\
+                     --slow-iterations  samples for SLH-DSA, Yukon and SHRINCS signing (default 20)\n\
+                     --warmups          untimed warmup calls per operation (default 20; 2 for SLH-DSA, Yukon and SHRINCS signing)\n\
                      --output           also write the Markdown report to PATH\n\
                      --no-color         plain numbers, without the green-to-red coloring"
                 );
@@ -713,6 +721,69 @@ since M167_2832 signs 32 bytes. The key's top-layer tree is built once at key lo
     }
 }
 
+fn bench_shrincs(cfg: &Config) -> Measured {
+    use pq_signature_bench::shrincs;
+    // Key generation also builds the stateful tree; its shape does not affect stateless
+    // signing or verification. UXMSS of depth 31 (32 stateful signatures) is one of the
+    // examples in the SHRINCS spec.
+    let key =
+        shrincs::SigningKey::from_seed(&os_random::<48>(), [shrincs::FXMSS_SHAPE_UNBALANCED, 31])
+            .expect("SHRINCS keygen");
+    let pk = key.public_key();
+
+    // Hedged stateless signing (opt_rand), randomness drawn outside the timer.
+    let sign_stats = measure(
+        cfg.slow_iterations,
+        cfg.warmups.min(2),
+        |_| os_random::<16>(),
+        |r| {
+            black_box(key.sign_stateless(MESSAGE, b"", Some(&r)));
+        },
+    );
+    let sig = key.sign_stateless(MESSAGE, b"", Some(&os_random::<16>()));
+    let verify_stats = measure(
+        cfg.iterations,
+        cfg.warmups,
+        |_| (),
+        |()| {
+            assert!(
+                shrincs::verify_stateless(&pk, MESSAGE, b"", black_box(&sig)),
+                "SHRINCS verify failed"
+            );
+        },
+    );
+    assert!(
+        !shrincs::verify_stateless(&pk, b"other message", b"", &sig),
+        "SHRINCS accepted a wrong message"
+    );
+
+    let sha = cpu_path(
+        ("SHA-NI", "software SHA-256"),
+        if aarch64_has_sha2() {
+            "ARMv8 SHA2 instructions"
+        } else {
+            "software SHA-256"
+        },
+        "sha",
+    );
+    Measured {
+        scheme: "SHRINCS, stateless",
+        security_bits: shrincs::SECURITY_BITS,
+        implementation: "this repo (src/shrincs)".into(),
+        path_note: format!(
+            "Native port of the SHRINCS spec (shrincs-bip {}): its stateless path, SLH-DSA-SHA2 with \
+h = 45, d = 5, a = 13, k = 10 ({sha}). The stateful path is not implemented.",
+            &shrincs::SOURCE_COMMIT[..7]
+        ),
+        sign: sign_stats,
+        verify: verify_stats,
+        sig_bytes: sig.len(),
+        pk_bytes: pk.len(),
+        budget: "2^40",
+        security: SHRINCS_SECURITY,
+    }
+}
+
 fn superscript(n: usize) -> String {
     const DIGITS: [char; 10] = ['⁰', '¹', '²', '³', '⁴', '⁵', '⁶', '⁷', '⁸', '⁹'];
     n.to_string()
@@ -802,7 +873,7 @@ fn report(rows: &[Measured], cfg: &Config) -> String {
     let mut out = String::new();
     out.push_str("## Post-quantum signature benchmark (Rust only)\n\n");
     out.push_str(&format!(
-        "`{}`, {}, `{}`, `-C target-cpu=native`, one thread. Mean of {} runs per operation ({} for SLH-DSA and Yukon signing and for FAEST-s, {} for FAEST-f). \
+        "`{}`, {}, `{}`, `-C target-cpu=native`, one thread. Mean of {} runs per operation ({} for SLH-DSA, Yukon and SHRINCS signing and for FAEST-s, {} for FAEST-f). \
 Every scheme signs the same 64-byte message.\n\n",
         env::consts::ARCH,
         cpu_model(),

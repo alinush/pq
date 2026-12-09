@@ -5,13 +5,13 @@ Details behind the README.
 ## Methodology
 
 - **Timing:** each operation is timed alone with `std::time::Instant`, on one thread. The report gives the mean. Key generation is not timed.
-- **Samples:** 1,000 per operation by default; 20 for SLH-DSA and Yukon signing (`--slow-iterations`), after up to 20 untimed warmups (2 for the slow ones).
+- **Samples:** 1,000 per operation by default; 20 for SLH-DSA, Yukon and SHRINCS signing (`--slow-iterations`), after up to 20 untimed warmups (2 for the slow ones).
 - **Build:** `cargo bench` profile with `opt-level = 3`, fat LTO, one codegen unit, and `-C target-cpu=native` (`.cargo/config.toml`). Crate versions are pinned with `=`, `Cargo.lock` is committed, and `rust-toolchain.toml` pins rustc.
 - **Message:** a fixed 64-byte message with an empty context string; FN-DSA uses `DOMAIN_NONE` with raw hashing (`HASH_ID_RAW`). Yukon signs SHA-256(message), since `M167_2832` signs exactly 32 bytes (`sign_bytes`); each Yukon signing sample uses a fresh random 64-byte message, because its deterministic signing time depends on the message.
 - **Randomness:** ML-DSA (hedged) and SLH-DSA (hedged, FIPS 205 `opt_rand`) take signing randomness as an argument, drawn before the timer starts. `fn-dsa` reads its seed from the OS RNG inside `sign`, so one `getrandom` call is included in its signing time.
 - **Checks:** every run verifies each scheme's own signature and checks it rejects a signature over a different message.
 - **Not measured:** key generation, memory use, batching, multi-core throughput.
-- **Max signatures/key:** ML-DSA and Falcon are stateless; NIST's security model assumes up to 2^64 signatures per key. The SLH-DSA parameter sets are sized for 2^64. Yukon is stateless, but its proof covers 2^40 signing requests per key.
+- **Max signatures/key:** ML-DSA and Falcon are stateless; NIST's security model assumes up to 2^64 signatures per key. The SLH-DSA parameter sets are sized for 2^64. Yukon is stateless, but its proof covers 2^40 signing requests per key. SHRINCS's stateless parameters are sized for 2^40.
 
 ## Implementations
 
@@ -52,12 +52,27 @@ The shrincspl-us competition defines an entry as three RV64IM programs (keygen, 
 
 Measured against the 22.4 ns floor: the hypertree layers of verification run at it; the BGS part (about 33 µs) is mostly ~350 hashes that depend on each other. So verification cannot go much below about 120 µs, and signing below about 150 ms, with standard SHA-256 on this core. Two ideas did not help: a 4-lane NEON software SHA-256 running alongside the SHA instructions (95 ns per compression alone, and it slows the SHA instructions down, so the mix never beats 22.4 ns), and feeding the independent BGS chains into the dependent chain's batches (slower: each dependent step then waits for a full batch). Skipping the message schedule for the constant padding block made no difference either. The `slh-dsa` crate does none of this batching, so it has the same kind of room to improve.
 
+## SHRINCS, stateless
+
+`src/shrincs` follows `SHRINCS.md` of [shrincs-bip](https://github.com/SHRINCS/shrincs-bip) (commit `0097c95`):
+
+- An SLH-DSA-SHA2 core for any n = 16 parameter set (`Params`). Its tweakable hashes run SHA-256's compression function directly on the precomputed `PK.seed` state, so F, H and PRF cost one compression each. It is single-stream, with no batching, like the `slh-dsa` crate.
+- SHRINCS key generation, which also computes the stateful FXMSS root (`sf_root`) from WOTS+C leaves, plus stateless signing and verification. A stateless signature is `0xFF || SLH-DSA signature` over `sf_root || message`. The public key is `pk_seed || sl_root || sf_root`.
+- Not implemented: stateful signing and verification. `verify_stateless` rejects stateful signatures.
+
+**Testing.** `shrincs/gen_vectors.py` runs the spec's Python reference implementation on fixed seeds and writes `tests/vectors/shrincs.csv`: 4 keys (unbalanced depth 1, 4 and 31, balanced depth 2) with one stateless signature each, deterministic or hedged, with and without a context. `tests/shrincs.rs` checks the secret keys, public keys and signatures byte for byte, and rejects wrong messages, contexts, flipped bits and truncated signatures. It also checks the SLH-DSA core byte for byte against the `slh-dsa` crate at SLH-DSA-SHA2-128s and 128f.
+
+**Speed vs. the crate.** At the 128s parameters, on the ARM64 VM, our core signs in about 74 ms and verifies in about 73 µs; the `slh-dsa` crate takes about 88 ms and 90 µs. The difference is per-call overhead: the crate clones a `Sha256` hasher and goes through its buffering for every call. The spec counts 1.71M compressions for SHRINCS signing and at most 2,792 for verification (2,155 for 128s).
+
+**Benchmark.** The key's stateful tree is unbalanced with depth 31; it does not affect stateless signing or verification. Signing is hedged (`opt_rand` drawn before the timer), with an empty context.
+
 ## Security assumptions
 
 - **ROM / QROM:** ROM treats the hash as a random oracle queried classically; QROM as one a quantum adversary may query in superposition, which covers quantum attacks.
 - **ML-DSA:** MLWE (the public key looks uniform) gives key indistinguishability; SelfTargetMSIS (finding a short vector whose image, hashed with the message, reproduces part of itself) gives EUF-CMA (Kiltz–Lyubashevsky–Schaffner 2018); MSIS adds strong unforgeability. SHAKE-256 is the random oracle. The QROM reduction is not tight; parameters come from the best known attacks. MLWE hardness does not imply MSIS hardness at these parameters (the norm bound is too large relative to q), so both are listed.
 - **Falcon:** NTRU (h = g/f mod q looks uniform) and NTRU-SIS (finding short (s1, s2) with s1 + s2·h = c mod q). GPV hash-and-sign proof (Gentry–Peikert–Vaikuntanathan 2008; QROM by Boneh et al. 2011), SHAKE-256 as the random oracle. Also assumes the floating-point Gaussian sampler is close enough to ideal.
 - **SLH-DSA:** no separate PRF; every primitive is SHA-256 (PRF and F/H/T_l over `PK.seed`, ADRS and input; PRF_msg = HMAC-SHA-256; H_msg = MGF1-SHA-256). Hülsing–Kudinov 2022 split security into PRF ∧ PRF_msg ∧ ITSR ∧ SM-TCR ∧ SM-DSPR of these functions; for FIPS 205's "simple" instances SM-TCR and SM-DSPR are proved only in the QROM, so the proof rests on SHA-256 behaving as a random oracle. FORS is few-time, so the bound holds up to 2^64 signatures.
+- **SHRINCS, stateless:** the SLH-DSA algorithms, so the SLH-DSA argument above applies, with parameters sized for 128 bits up to 2^40 signatures. Binding `sf_root` into the message changes nothing here. The spec's proof for SHRINCS as a whole (both paths) is a work in progress.
 - **Yukon:** machine-checked Lean proof: a classical adversary making Q hash calls forges with probability at most Q/2^127. No proof against quantum adversaries. Instantiating H with SHA-256 is a heuristic step, as for every random-oracle proof.
 - **Security bits:** the level each parameter set targets (128, 192 or 256, like AES key search); 127 for Yukon, its proven bound. Published estimates for the lattice schemes are close to, and sometimes slightly below, their targets.
 
