@@ -28,16 +28,16 @@ The proof is for an abstract random oracle; we use H = SHA-256. Messages are 32 
 
 ## Sample run
 
-ARM64 Linux VM on Apple silicon. CI runs it on GitHub's x86-64 and ARM64 runners.
+ARM64 Linux VM on Apple silicon. CI runs it on GitHub's x86-64 and ARM64 runners. Colors go from green (best in the column) to red (worst): log scale for timings and sizes.
 
 | Scheme | Security (bits) | Sign (µs) | Verify (µs) | Sig (B) | PK (B) | Sig + PK (B) | Max sigs/key |
 |---|---:|---:|---:|---:|---:|---:|---|
-| ML-DSA-44 | 128 | 115.1 | 27.5 | 2,420 | 1,312 | 3,732 | stateless |
-| ML-DSA-65 | 192 | 183.7 | 42.8 | 3,309 | 1,952 | 5,261 | stateless |
-| Falcon-512 | 128 | 143.4 | 15.6 | 666 | 897 | 1,563 | stateless |
-| Falcon-1024 | 256 | 279.6 | 31.3 | 1,280 | 1,793 | 3,073 | stateless |
-| SLH-DSA-SHA2-128s | 128 | 85,504 | 84.7 | 7,856 | 32 | 7,888 | 2^64 |
-| Yukon shrincspl-us | 127 | 184,736 | 133.0 | 2,803 | 16 | 2,819 | 2^40 |
+| ML-DSA-44 | $\color{#cf242e}{\text{128}}$ | $\color{#2da44e}{\text{107.4}}$ | $\color{#71a540}{\text{26.0}}$ | $\color{#d4a12c}{\text{2,420}}$ | $\color{#d0382e}{\text{1,312}}$ | $\color{#d49d2c}{\text{3,732}}$ | $\color{#2da44e}{\text{stateless}}$ |
+| ML-DSA-65 | $\color{#d3a72c}{\text{192}}$ | $\color{#45a449}{\text{182.3}}$ | $\color{#c2a730}{\text{42.8}}$ | $\color{#d37f2d}{\text{3,309}}$ | $\color{#cf222e}{\text{1,952}}$ | $\color{#d2652d}{\text{5,261}}$ | $\color{#2da44e}{\text{stateless}}$ |
+| Falcon-512 | $\color{#cf242e}{\text{128}}$ | $\color{#3ba44b}{\text{147.7}}$ | $\color{#2da44e}{\text{17.2}}$ | $\color{#2da44e}{\text{666}}$ | $\color{#d14d2d}{\text{897}}$ | $\color{#2da44e}{\text{1,563}}$ | $\color{#2da44e}{\text{stateless}}$ |
+| Falcon-1024 | $\color{#2da44e}{\text{256}}$ | $\color{#58a545}{\text{278.1}}$ | $\color{#8da63a}{\text{31.0}}$ | $\color{#85a63c}{\text{1,280}}$ | $\color{#cf272e}{\text{1,793}}$ | $\color{#b8a732}{\text{3,073}}$ | $\color{#2da44e}{\text{stateless}}$ |
+| SLH-DSA-SHA2-128s | $\color{#cf242e}{\text{128}}$ | $\color{#d03e2e}{\text{85,170}}$ | $\color{#d15f2d}{\text{82.9}}$ | $\color{#cf222e}{\text{7,856}}$ | $\color{#5da544}{\text{32}}$ | $\color{#cf222e}{\text{7,888}}$ | $\color{#2da44e}{\text{2^64}}$ |
+| Yukon shrincspl-us | $\color{#cf222e}{\text{127}}$ | $\color{#cf222e}{\text{185,633}}$ | $\color{#cf222e}{\text{132.2}}$ | $\color{#d3912c}{\text{2,803}}$ | $\color{#2da44e}{\text{16}}$ | $\color{#a7a635}{\text{2,819}}$ | $\color{#cf222e}{\text{2^40}}$ |
 
 ## Security assumptions
 

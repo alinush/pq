@@ -26,6 +26,8 @@ struct Config {
     slow_iterations: usize,
     warmups: usize,
     output: Option<String>,
+    /// Color table values green (best) to red (worst) with GitHub math markup.
+    color: bool,
 }
 
 /// A measured row: every number in it comes from this run.
@@ -129,6 +131,7 @@ fn args() -> Config {
         slow_iterations: 20,
         warmups: 20,
         output: None,
+        color: true,
     };
     let mut it = env::args().skip(1);
     let num = |v: Option<String>, what: &str| -> usize {
@@ -142,15 +145,17 @@ fn args() -> Config {
             "--slow-iterations" => cfg.slow_iterations = num(it.next(), "--slow-iterations"),
             "--warmups" => cfg.warmups = num(it.next(), "--warmups"),
             "--output" => cfg.output = Some(it.next().expect("missing value for --output")),
+            "--no-color" => cfg.color = false,
             // `cargo bench` passes `--bench` to every bench target; ignore it.
             "--bench" => {}
             "--help" | "-h" => {
                 println!(
-                    "Usage: cargo bench -- [--iterations N] [--slow-iterations N] [--warmups N] [--output PATH]\n\n\
+                    "Usage: cargo bench -- [--iterations N] [--slow-iterations N] [--warmups N] [--output PATH] [--no-color]\n\n\
                      --iterations       samples per operation for fast schemes (default 1000)\n\
                      --slow-iterations  samples for SLH-DSA and Yukon signing (default 20)\n\
                      --warmups          untimed warmup calls per operation (default 20; 2 for SLH-DSA and Yukon signing)\n\
-                     --output           also write the Markdown report to PATH"
+                     --output           also write the Markdown report to PATH\n\
+                     --no-color         plain numbers, without the green-to-red coloring"
                 );
                 std::process::exit(0);
             }
@@ -548,6 +553,58 @@ fn commas(n: u64) -> String {
 }
 
 /// Latency in µs: one decimal below 1,000 µs, whole µs with thousands separators above.
+/// Green (`t = 0`, best) through yellow to red (`t = 1`, worst), as `#rrggbb`.
+fn gradient(t: f64) -> String {
+    const STOPS: [(f64, f64, f64); 3] = [
+        (45.0, 164.0, 78.0),
+        (212.0, 167.0, 44.0),
+        (207.0, 34.0, 46.0),
+    ];
+    let t = t.clamp(0.0, 1.0) * 2.0;
+    let (a, b) = if t < 1.0 {
+        (STOPS[0], STOPS[1])
+    } else {
+        (STOPS[1], STOPS[2])
+    };
+    let u = if t < 1.0 { t } else { t - 1.0 };
+    let mix = |x: f64, y: f64| (x + (y - x) * u).round() as u8;
+    format!(
+        "#{:02x}{:02x}{:02x}",
+        mix(a.0, b.0),
+        mix(a.1, b.1),
+        mix(a.2, b.2)
+    )
+}
+
+/// How bad each value is within its column, from 0 (best) to 1 (worst). `log` places
+/// values on a log scale, for columns spanning orders of magnitude.
+fn badness(xs: &[f64], lower_is_better: bool, log: bool) -> Vec<f64> {
+    let f = |x: f64| if log { x.ln() } else { x };
+    let (lo, hi) = xs
+        .iter()
+        .map(|&x| f(x))
+        .fold((f64::MAX, f64::MIN), |(l, h), x| (l.min(x), h.max(x)));
+    xs.iter()
+        .map(|&x| {
+            let t = if hi > lo {
+                (f(x) - lo) / (hi - lo)
+            } else {
+                0.0
+            };
+            if lower_is_better { t } else { 1.0 - t }
+        })
+        .collect()
+}
+
+/// `text` colored by badness `t`, as GitHub math (`$\color{#rrggbb}{\text{...}}$`).
+fn paint(text: &str, t: f64, on: bool) -> String {
+    if on {
+        format!("$\\color{{{}}}{{\\text{{{text}}}}}$", gradient(t))
+    } else {
+        text.to_string()
+    }
+}
+
 fn us(x: f64) -> String {
     if x >= 1000.0 {
         commas(x.round() as u64)
@@ -591,19 +648,44 @@ Published cryptanalytic estimates for the lattice schemes are close to, and some
     );
     out.push_str(&format!("| Scheme | Security (bits){bits} | Rust implementation | Sign avg (µs) | Verify avg (µs) | Signature (B) | Public key (B) | Sig + PK (B) | Max signatures/key |\n"));
     out.push_str("|---|---:|---|---:|---:|---:|---:|---:|---|\n");
-    for r in rows {
+    // Per-column badness: higher security and more signatures per key are better; for
+    // everything else, smaller is better. Stateless schemes count as 2^64, NIST's model.
+    let col = |f: &dyn Fn(&Measured) -> f64, lower: bool, log: bool| {
+        badness(&rows.iter().map(f).collect::<Vec<_>>(), lower, log)
+    };
+    let max_sigs_log2 = |r: &Measured| {
+        r.budget
+            .strip_prefix("2^")
+            .map_or(64.0, |e| e.parse().unwrap())
+    };
+    let cols = [
+        col(&|r| r.security_bits as f64, false, false),
+        col(&|r| r.sign.mean, true, true),
+        col(&|r| r.verify.mean, true, true),
+        col(&|r| r.sig_bytes as f64, true, true),
+        col(&|r| r.pk_bytes as f64, true, true),
+        col(&|r| (r.sig_bytes + r.pk_bytes) as f64, true, true),
+        col(&max_sigs_log2, false, false),
+    ];
+    for (i, r) in rows.iter().enumerate() {
         let (path, budget) = (mark(&r.path_note), mark(r.budget_note));
-        out.push_str(&format!(
-            "| {} | {} | {}{path} | {} | {} | {} | {} | {} | {}{budget} |\n",
-            r.scheme,
-            r.security_bits,
-            r.implementation,
+        let cells = [
+            r.security_bits.to_string(),
             us(r.sign.mean),
             us(r.verify.mean),
             commas(r.sig_bytes as u64),
             commas(r.pk_bytes as u64),
             commas((r.sig_bytes + r.pk_bytes) as u64),
-            r.budget,
+            r.budget.to_string(),
+        ];
+        let c: Vec<String> = cells
+            .iter()
+            .zip(&cols)
+            .map(|(t, b)| paint(t, b[i], cfg.color))
+            .collect();
+        out.push_str(&format!(
+            "| {} | {} | {}{path} | {} | {} | {} | {} | {} | {}{budget} |\n",
+            r.scheme, c[0], r.implementation, c[1], c[2], c[3], c[4], c[5], c[6],
         ));
     }
 
